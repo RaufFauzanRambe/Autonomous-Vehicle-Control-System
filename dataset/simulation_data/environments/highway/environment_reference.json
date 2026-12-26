@@ -1,0 +1,15 @@
+{
+  "environment_id": "highway",
+  "name": "Jalan Tol Jakarta-Cikampek (Ruas KM 28-31,5)",
+  "type": "highway",
+  "used_in_this_session": false,
+  "master_definition_path": "../../../environments/highway/",
+  "description": "Jalan tol dua lajur arah terpisah, tiga lajur per arah, kecepatan 100 km/jam.",
+  "session_context": "Tidak digunakan pada sesi ini; tersedia untuk skenario cruise, merging, dan lane change.",
+  "key_files_used": [
+    "metadata/highway_metadata.json",
+    "maps/highway_map.geojson",
+    "traffic/trucks.csv",
+    "weather/foggy.json"
+  ]
+}
