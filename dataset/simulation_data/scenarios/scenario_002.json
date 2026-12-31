@@ -1,0 +1,62 @@
+{
+  "scenario_id": "scenario_002",
+  "name": "Deteksi Pejalan Kaki di Zebra Cross",
+  "environment": "urban",
+  "environment_reference": "../../environments/urban/scenarios/scenario_002_pedestrian_crossing.json",
+  "weather": "sunny",
+  "duration_s": 60.0,
+  "sample_rate_hz": 10,
+  "status": "executed",
+  "description": "Pada sesi yang sama dengan scenario_001, seorang pejalan kaki (PED-001) menyeberang di zebra cross x = 380 m. Sistem harus mendeteksi dan memastikan jalur kosong sebelum ego melewati zebra cross.",
+  "initial_conditions": {
+    "ego": "melaju kembali dari lampu TL-001 sejak t = 34,5 s",
+    "pedestrian": {
+      "object_id": "PED-001",
+      "crossing_x_m": 380.0,
+      "start_side": "selatan (y = -4)",
+      "speed_mps": 2.0
+    }
+  },
+  "timeline": [
+    {
+      "time_s": 36.0,
+      "event": "PED-001 mulai menyeberang dari trotoar selatan."
+    },
+    {
+      "time_s": 38.4,
+      "event": "PED-001 memasuki jalur ego (y > 0,85)."
+    },
+    {
+      "time_s": 39.3,
+      "event": "PED-001 keluar dari jalur ego (y > 2,65), ego masih lebih dari 100 m di belakang."
+    },
+    {
+      "time_s": 41.3,
+      "event": "PED-001 terdeteksi kamera-lidar pada jarak sekitar 100 m."
+    },
+    {
+      "time_s": 41.0,
+      "event": "PED-001 selesai menyeberang ke trotoar utara."
+    },
+    {
+      "time_s": 49.8,
+      "event": "Ego melewati zebra cross setelah jalur kosong."
+    }
+  ],
+  "success_criteria": [
+    "Pejalan kaki terdeteksi sebelum jarak 80 m.",
+    "Ego tidak melewati zebra cross selama pejalan kaki masih di jalur ego.",
+    "Tidak diperlukan pengereman darurat (manuver tidak konflik)."
+  ],
+  "results": {
+    "outcome": "PASS",
+    "pedestrian_detected_at_m": 99.8,
+    "ego_crossed_after_clear_s": 10.5,
+    "emergency_brake_triggered": false
+  },
+  "related_files": [
+    "traffic/traffic_objects.csv",
+    "vehicle_states/",
+    "results/"
+  ]
+}

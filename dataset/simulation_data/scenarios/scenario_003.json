@@ -1,0 +1,35 @@
+{
+  "scenario_id": "scenario_003",
+  "name": "Pengereman Darurat di Jalan Basah (Hujan)",
+  "environment": "urban",
+  "environment_reference": "../../environments/urban/scenarios/scenario_003_rainy_day.json",
+  "weather": "rainy",
+  "duration_s": 60.0,
+  "sample_rate_hz": 10,
+  "status": "configured",
+  "description": "Varian scenario_001 dengan cuaca hujan. Koefisien gesek jalan turun menjadi sekitar 0,55 sehingga jarak pengereman bertambah. Skenario ini didefinisikan untuk uji regresi dan belum tereksekusi pada sesi ini.",
+  "parameter_changes": {
+    "weather_file": "weather/rainy.json",
+    "road_friction_multiplier": 0.61,
+    "visibility_m": 1200,
+    "sensor_degradation": {
+      "camera": "kontras turun",
+      "lidar": "noise hujan",
+      "radar": "clutter ringan"
+    }
+  },
+  "expected_effects": [
+    "Jarak pengereman 50-0 km/jam bertambah sekitar 45 persen.",
+    "ACC perlu menambah jarak ikut (headway) minimal 1,2 detik.",
+    "Batas kecepatan rencana diturunkan ke 40 km/jam."
+  ],
+  "acceptance_criteria": [
+    "TTC minimum tidak kurang dari 2,0 detik.",
+    "Tidak terjadi tabrakan atau pelanggaran lampu merah.",
+    "Manuver tetap nyaman: jerk tidak melebihi 6 m/s^3."
+  ],
+  "related_files": [
+    "weather/rainy.json",
+    "../../environments/urban/weather/rainy.json"
+  ]
+}

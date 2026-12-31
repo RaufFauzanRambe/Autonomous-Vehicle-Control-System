@@ -1,0 +1,117 @@
+{
+  "scenario_id": "scenario_001",
+  "name": "Mengikuti Kendaraan dan Berhenti di Lampu Merah",
+  "environment": "urban",
+  "environment_reference": "../../environments/urban/scenarios/scenario_001_intersection.json",
+  "weather": "sunny",
+  "duration_s": 60.0,
+  "sample_rate_hz": 10,
+  "status": "executed",
+  "description": "Ego meluncur dari diam di Jl. Sudirman Raya, mengikuti kendaraan di depan dengan kontrol adaptif (ACC), berhenti di lampu lalu lintas TL-001, lalu melaju kembali saat lampu hijau.",
+  "initial_conditions": {
+    "ego": {
+      "position_m": [
+        0.0,
+        1.75
+      ],
+      "speed_mps": 0.0,
+      "heading_deg": 90.0
+    },
+    "lead_vehicle": {
+      "object_id": "OBJ-001",
+      "position_m": [
+        16.0,
+        1.75
+      ],
+      "speed_mps": 0.0
+    },
+    "traffic_light": {
+      "id": "TL-001",
+      "stop_line_m": 277.0,
+      "initial_state": "green"
+    }
+  },
+  "timeline": [
+    {
+      "time_s": 0.0,
+      "event": "Simulasi mulai - ego dan kendaraan di depan (OBJ-001) meluncur dari diam."
+    },
+    {
+      "time_s": 8.0,
+      "event": "Ego mencapai kecepatan klima sekitar 48-50 km/jam."
+    },
+    {
+      "time_s": 19.3,
+      "event": "OBJ-001 mulai mengerem mengantisipasi lampu TL-001."
+    },
+    {
+      "time_s": 20.0,
+      "event": "TL-001 berubah kuning; ACC ego mulai mengerem mengikuti OBJ-001."
+    },
+    {
+      "time_s": 23.0,
+      "event": "TL-001 berubah merah."
+    },
+    {
+      "time_s": 26.2,
+      "event": "Ego berhenti penuh, menjaga jarak dari OBJ-001."
+    },
+    {
+      "time_s": 34.0,
+      "event": "TL-001 berubah hijau; OBJ-001 melaju kembali."
+    },
+    {
+      "time_s": 34.8,
+      "event": "Ego melaju kembali mengikuti OBJ-001."
+    },
+    {
+      "time_s": 36.0,
+      "event": "PED-001 mulai menyeberang zebra cross di x = 380 m."
+    },
+    {
+      "time_s": 41.3,
+      "event": "PED-001 terdeteksi sensor pada jarak sekitar 100 m."
+    },
+    {
+      "time_s": 41.0,
+      "event": "PED-001 selesai menyeberang; jalur kembali kosong."
+    },
+    {
+      "time_s": 49.8,
+      "event": "Ego melewati zebra cross dengan jalur kosong."
+    },
+    {
+      "time_s": 55.0,
+      "event": "Ego mulai melambat menuju akhir segmen."
+    },
+    {
+      "time_s": 60.0,
+      "event": "Simulasi selesai."
+    }
+  ],
+  "success_criteria": [
+    "Tidak terjadi tabrakan (jarak bumper minimum tetap positif).",
+    "Ego berhenti sepenuhnya sebelum garis berhenti saat lampu merah.",
+    "TTC minimum terhadap kendaraan di depan tidak kurang dari 1,5 detik.",
+    "Kecepatan tidak melampaui 50 km/jam.",
+    "Ego melaju kembali maksimal 1,5 detik setelah lampu hijau."
+  ],
+  "results": {
+    "outcome": "PASS",
+    "collision_count": 0,
+    "red_light_violations": 0,
+    "speed_limit_violations": 0,
+    "min_bumper_gap_m": 11.35,
+    "min_ttc_s": 8.6,
+    "max_speed_kmh": 49.7,
+    "resume_delay_after_green_s": 0.8
+  },
+  "related_files": [
+    "vehicle_states/",
+    "control_commands/",
+    "traffic/traffic_objects.csv",
+    "traffic/traffic_lights.csv",
+    "results/simulation_metrics.csv",
+    "results/simulation_summary.json"
+  ]
+}
