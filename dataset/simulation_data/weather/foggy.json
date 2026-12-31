@@ -1,0 +1,19 @@
+{
+  "weather_type": "foggy",
+  "description": "Berkabut tebal - jarak pandang sangat rendah.",
+  "visibility_m": 250,
+  "road_friction_multiplier": 0.96,
+  "parameters": {
+    "temperature_celsius": 22.0,
+    "humidity_percent": 98,
+    "precipitation_mm_per_hour": 0.0,
+    "cloud_cover_percent": 100.0,
+    "wind_speed_ms": 1.0
+  },
+  "sensor_impact": {
+    "camera": "kontras rendah, deteksi jarak jauh terganggu",
+    "lidar": "jangkauan efektif turun sekitar 60 persen",
+    "radar": "relatif tahan terhadap kabut",
+    "gps": "normal"
+  }
+}

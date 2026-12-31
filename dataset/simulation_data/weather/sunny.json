@@ -1,0 +1,19 @@
+{
+  "weather_type": "sunny",
+  "description": "Cerah - langit jernih, kondisi ideal untuk pengujian dasar.",
+  "visibility_m": 8000,
+  "road_friction_multiplier": 1.0,
+  "parameters": {
+    "temperature_celsius": 31.0,
+    "humidity_percent": 62,
+    "precipitation_mm_per_hour": 0.0,
+    "cloud_cover_percent": 10.0,
+    "wind_speed_ms": 2.5
+  },
+  "sensor_impact": {
+    "camera": "normal",
+    "lidar": "normal",
+    "radar": "normal",
+    "gps": "normal"
+  }
+}

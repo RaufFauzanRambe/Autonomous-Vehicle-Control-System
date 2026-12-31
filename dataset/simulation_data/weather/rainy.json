@@ -1,0 +1,19 @@
+{
+  "weather_type": "rainy",
+  "description": "Hujan sedang - jalan basah, jarak pandang berkurang.",
+  "visibility_m": 1200,
+  "road_friction_multiplier": 0.61,
+  "parameters": {
+    "temperature_celsius": 26.0,
+    "humidity_percent": 92,
+    "precipitation_mm_per_hour": 15.0,
+    "cloud_cover_percent": 95.0,
+    "wind_speed_ms": 4.0
+  },
+  "sensor_impact": {
+    "camera": "tetesan air pada lensa menurunkan kontras",
+    "lidar": "noise dari pantulan tetes hujan",
+    "radar": "clutter hujan ringan",
+    "gps": "normal"
+  }
+}
