@@ -1,0 +1,16 @@
+{
+  "environment_id": "rural",
+  "name": "Jalan Raya Puncak, Bogor",
+  "type": "rural",
+  "used_in_this_session": false,
+  "master_definition_path": "../../../environments/rural/",
+  "description": "Jalan pegunungan dua arah yang berkelok dengan penyeberangan hewan dan kabut sore.",
+  "session_context": "Tidak digunakan pada sesi ini; tersedia untuk skenario kurva tajam dan jarak pandang rendah.",
+  "key_files_used": [
+    "metadata/rural_metadata.json",
+    "maps/rural_map.geojson",
+    "road_conditions/gravel.json",
+    "traffic/animal_crossings.csv",
+    "weather/foggy.json"
+  ]
+}
