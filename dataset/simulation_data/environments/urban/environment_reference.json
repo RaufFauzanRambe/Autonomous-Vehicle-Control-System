@@ -1,0 +1,21 @@
+{
+  "environment_id": "urban",
+  "name": "Kawasan Perkotaan Sudirman",
+  "type": "urban",
+  "used_in_this_session": true,
+  "master_definition_path": "../../../environments/urban/",
+  "description": "Jalan arteri perkotaan dua lajur dengan dua lampu lalu lintas dan zebra cross.",
+  "session_context": "Lingkungan aktif untuk sesi AVCS-SIM-2026-0001 (scenario_001 dan scenario_002).",
+  "key_files_used": [
+    "metadata/urban_metadata.json",
+    "maps/urban_map.geojson",
+    "road_conditions/asphalt_dry.json",
+    "traffic/vehicles.csv",
+    "traffic/traffic_lights.csv",
+    "weather/sunny.json",
+    "sensors/camera/sensor_config.json",
+    "sensors/lidar/sensor_config.json",
+    "sensors/radar/sensor_config.json",
+    "sensors/gps/sensor_config.json"
+  ]
+}
