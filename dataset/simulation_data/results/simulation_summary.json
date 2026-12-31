@@ -1,0 +1,88 @@
+{
+  "simulation_run": {
+    "run_id": "AVCS-SIM-2026-0001",
+    "date": "2026-12-25",
+    "environment": "urban",
+    "weather": "sunny",
+    "duration_s": 60.0,
+    "frames": 601,
+    "sample_rate_hz": 10
+  },
+  "route": {
+    "start_m": [
+      0.0,
+      1.75
+    ],
+    "end_m": [
+      503.0,
+      1.763
+    ],
+    "total_distance_m": 503.0,
+    "heading": "timur (sumbu x+), lajur utara y = 1,75 m"
+  },
+  "vehicle": {
+    "model": "AVCS Prototype V2 (sedan)",
+    "length_m": 4.7,
+    "width_m": 1.8,
+    "mass_kg": 1650,
+    "sensor_suite": [
+      "camera",
+      "lidar",
+      "radar",
+      "gps"
+    ]
+  },
+  "motion_metrics": {
+    "avg_speed_kmh": 30.2,
+    "max_speed_kmh": 49.7,
+    "max_accel_ms2": 1.7,
+    "max_decel_ms2": -2.7,
+    "max_abs_jerk_ms3": 6.0,
+    "jerk_note": "dihitung hanya pada frame bergerak (kecepatan > 0,5 m/s)",
+    "max_lane_offset_m": 0.08,
+    "phase_breakdown_s": {
+      "akselerasi": 20.9,
+      "klima": 20.4,
+      "mengerem": 10.1,
+      "stasioner": 8.7
+    }
+  },
+  "safety_metrics": {
+    "collision_count": 0,
+    "red_light_violations": 0,
+    "speed_limit_violations": 0,
+    "min_bumper_gap_m": 11.35,
+    "min_ttc_s": 8.6,
+    "note": "jarak bumper = jarak pusat-ke-pusat dikurangi 4,65 m (setengah panjang kedua kendaraan)"
+  },
+  "key_events": [
+    {
+      "time_s": 20.0,
+      "event": "TL-001 kuning - mulai mengerem"
+    },
+    {
+      "time_s": 26.2,
+      "event": "berhenti penuh di belakang OBJ-001"
+    },
+    {
+      "time_s": 34.0,
+      "event": "TL-001 hijau"
+    },
+    {
+      "time_s": 34.8,
+      "event": "melaju kembali"
+    },
+    {
+      "time_s": 49.8,
+      "event": "melewati zebra cross (pejalan kaki sudah menyeberang)"
+    }
+  ],
+  "overall_result": "PASS",
+  "files": {
+    "vehicle_states": "vehicle_states/",
+    "traffic": "traffic/",
+    "control_commands": "control_commands/",
+    "per_frame_metrics": "results/simulation_metrics.csv",
+    "scenarios": "scenarios/"
+  }
+}
