@@ -1,0 +1,74 @@
+{
+  "system": {
+    "name": "AVCS Cloud",
+    "id": "avcs-cloud",
+    "description": "Cloud tier of the Autonomous Vehicle Control System: ingests vehicle sensor streams, fuses and validates the data, stores it, and serves fleet APIs and trajectory predictions.",
+    "version": "1.0.0",
+    "tier": "cloud",
+    "created": "2026-12-31",
+    "status": "active",
+    "schema_version": "1.0"
+  },
+  "owner": {
+    "organization": "AVCS Platform Team",
+    "team": "Cloud Infrastructure & Data",
+    "contact": "avcs-cloud@example.com",
+    "oncall": "avcs-oncall@example.com"
+  },
+  "components": [
+    {
+      "name": "infrastructure",
+      "path": "infrastructure/",
+      "type": "declarative-specs",
+      "description": "Architecture, compute, storage and networking specifications."
+    },
+    {
+      "name": "data_pipeline",
+      "path": "data_pipeline/",
+      "type": "python-package",
+      "description": "Sensor ingestion, processing, fusion and validation pipeline."
+    },
+    {
+      "name": "api",
+      "path": "api/",
+      "type": "python-service",
+      "description": "FastAPI REST service for fleet, sensor, telemetry and prediction APIs."
+    }
+  ],
+  "tech_stack": {
+    "language": "Python 3.11",
+    "api": ["FastAPI", "Uvicorn", "Pydantic v2"],
+    "streaming": ["Kafka", "MQTT 5"],
+    "storage": ["S3-compatible object storage", "PostgreSQL 15 + TimescaleDB", "Redis 7"],
+    "orchestration": ["Kubernetes", "Docker"],
+    "observability": ["Prometheus", "Grafana", "Jaeger"]
+  },
+  "environments": ["production", "staging", "development"],
+  "regions": {
+    "primary": "us-east-1",
+    "secondary": "eu-west-1"
+  },
+  "fleet": {
+    "vehicle_id_pattern": "veh-####",
+    "sensor_types": ["camera", "lidar", "radar", "gps", "vehicle_state"]
+  },
+  "conventions": {
+    "timestamps": "ISO-8601 UTC in configs and schemas; epoch milliseconds on the wire",
+    "message_envelope": [
+      "message_id",
+      "vehicle_id",
+      "sensor_id",
+      "sensor_type",
+      "timestamp_ms",
+      "sequence_number",
+      "schema_version",
+      "payload",
+      "checksum"
+    ],
+    "checksum": "SHA-256 hex digest of the canonical payload JSON"
+  },
+  "documentation": {
+    "entry": "README.md",
+    "config": "cloud_config.yaml"
+  }
+}

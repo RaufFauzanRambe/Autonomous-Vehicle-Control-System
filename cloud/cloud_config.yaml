@@ -1,0 +1,152 @@
+# ============================================================================
+# AVCS Cloud — Global Configuration
+# Autonomous Vehicle Control System, cloud tier.
+# Loaded by api/config.py and data_pipeline services.
+# Secrets are never stored here: *_env keys name environment variables that
+# hold the real credentials (see .env.example).
+# ============================================================================
+
+system:
+  name: avcs-cloud
+  display_name: "AVCS Cloud — Autonomous Vehicle Control System (Cloud Tier)"
+  version: 1.0.0
+  environment: production
+  timezone: UTC
+  schema_version: "1.0"
+
+# --------------------------------------------------------------------------
+# Logging
+# --------------------------------------------------------------------------
+logging:
+  level: INFO
+  format: json
+  outputs: [stdout, file]
+  file:
+    path: /var/log/avcs/cloud.log
+    rotation_size_mb: 100
+    retention_days: 30
+
+# --------------------------------------------------------------------------
+# Vehicle connectivity (uplink)
+# --------------------------------------------------------------------------
+mqtt:
+  broker_host: mqtt.avcs.internal
+  port: 1883
+  tls_port: 8883
+  tls: true
+  keepalive_s: 60
+  qos: 1
+  session_expiry_s: 3600
+  max_payload_bytes: 1048576
+  topic_template: "avcs/vehicle/{vehicle_id}/sensor/{sensor_type}"
+  telemetry_topic_template: "avcs/vehicle/{vehicle_id}/telemetry"
+  username_env: AVCS_MQTT_USERNAME
+  password_env: AVCS_MQTT_PASSWORD
+
+# --------------------------------------------------------------------------
+# Internal streaming
+# --------------------------------------------------------------------------
+kafka:
+  bootstrap_servers: "kafka.avcs.internal:9092"
+  security_protocol: SASL_SSL
+  consumer_group: avcs-processing
+  batch_size: 500
+  linger_ms: 5
+  topics:
+    raw:
+      camera: avcs.raw.camera
+      lidar: avcs.raw.lidar
+      radar: avcs.raw.radar
+      gps: avcs.raw.gps
+    processed:
+      fusion: avcs.processed.fusion
+      vehicle_state: avcs.processed.vehicle_state
+    telemetry: avcs.telemetry
+    alerts: avcs.alerts
+    deadletter: avcs.deadletter
+
+# --------------------------------------------------------------------------
+# Object storage
+# --------------------------------------------------------------------------
+storage:
+  provider: s3
+  region: us-east-1
+  endpoint: "https://s3.us-east-1.amazonaws.com"
+  encryption: SSE-S3
+  buckets:
+    raw: avcs-raw
+    processed: avcs-processed
+    fusion: avcs-fusion
+    telemetry: avcs-telemetry
+    predictions: avcs-predictions
+    models: avcs-models
+    archive: avcs-archive
+  access_key_env: AVCS_S3_ACCESS_KEY
+  secret_key_env: AVCS_S3_SECRET_KEY
+
+# --------------------------------------------------------------------------
+# Service registry (internal hosts/ports — see infrastructure/networking/)
+# --------------------------------------------------------------------------
+services:
+  api_gateway:        {host: api.avcs.internal,      port: 8000}
+  ingestion_service:  {host: ingest.avcs.internal,   port: 8010}
+  processing_service: {host: process.avcs.internal,  port: 8020}
+  validation_service: {host: validate.avcs.internal, port: 8030}
+  prediction_service: {host: predict.avcs.internal,  port: 8040}
+  storage_adapter:     {host: storage.avcs.internal,  port: 8050}
+  auth_service:        {host: auth.avcs.internal,     port: 8060}
+
+# --------------------------------------------------------------------------
+# Data stores
+# --------------------------------------------------------------------------
+database:
+  postgres:
+    dsn_env: AVCS_POSTGRES_DSN
+    default: "postgresql://avcs:CHANGE_ME@postgres.avcs.internal:5432/avcs"
+    pool_size: 20
+    timescale: true
+  redis:
+    url_env: AVCS_REDIS_URL
+    default: "redis://redis.avcs.internal:6379/0"
+
+# --------------------------------------------------------------------------
+# Pipeline tuning
+# --------------------------------------------------------------------------
+pipeline:
+  max_timestamp_skew_ms: 100
+  fusion_output_rate_hz: 50
+  cleaning:
+    dedup_window_ms: 50
+  alignment:
+    window_ms: 20
+    max_gap_ms: 200
+  outlier:
+    max_speed_mps: 60.0
+    max_accel_mps2: 15.0
+  quality:
+    pass_threshold: 0.85
+    warn_threshold: 0.70
+
+# --------------------------------------------------------------------------
+# API / auth
+# --------------------------------------------------------------------------
+auth:
+  jwt:
+    issuer: "https://auth.avcs.example.com"
+    audience: "avcs-cloud"
+    algorithm: RS256
+  api_key:
+    header: X-API-Key
+    env: AVCS_API_KEY
+  rate_limit:
+    requests_per_minute: 600
+    burst: 100
+
+# --------------------------------------------------------------------------
+# Observability
+# --------------------------------------------------------------------------
+monitoring:
+  prometheus: {host: prometheus.avcs.internal, port: 9090}
+  grafana:    {host: grafana.avcs.internal,    port: 3000}
+  jaeger:     {host: jaeger.avcs.internal,     port: 16686}
+  metrics_path: /metrics
