@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://avcs.cloud/schemas/v1.0/camera_payload.json",
+  "title": "AVCS camera frame payload (schema 1.0)",
+  "description": "Payload object of the wire message envelope for camera frames published on avcs/vehicle/{vehicle_id}/sensor/camera and streamed to the Kafka topic avcs.raw.camera. The envelope-level checksum is the SHA-256 hex digest of this object's canonical JSON.",
+  "type": "object",
+  "required": [
+    "frame_id",
+    "resolution_w",
+    "resolution_h",
+    "encoding",
+    "bytes_b64",
+    "captured_at_ms",
+    "exposure_us",
+    "gain",
+    "fov_deg",
+    "fps"
+  ],
+  "properties": {
+    "frame_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Monotonic frame identifier assigned by the camera driver."
+    },
+    "resolution_w": {
+      "type": "integer",
+      "minimum": 640,
+      "maximum": 3840,
+      "description": "Image width in pixels (640..3840)."
+    },
+    "resolution_h": {
+      "type": "integer",
+      "minimum": 480,
+      "maximum": 2160,
+      "description": "Image height in pixels (480..2160)."
+    },
+    "encoding": {
+      "type": "string",
+      "enum": ["jpeg", "png"],
+      "description": "Lossy or lossless still-image encoding of bytes_b64."
+    },
+    "bytes_b64": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+      "minLength": 4,
+      "description": "Base64-encoded image bytes of this frame."
+    },
+    "captured_at_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Sensor-side capture time, epoch milliseconds."
+    },
+    "exposure_us": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "description": "Integration time in microseconds."
+    },
+    "gain": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 64,
+      "description": "Analog/digital gain applied by the imager."
+    },
+    "fov_deg": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 360,
+      "description": "Horizontal field of view in degrees."
+    },
+    "fps": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 240,
+      "description": "Frame rate of this camera stream in frames per second."
+    }
+  },
+  "additionalProperties": false
+}

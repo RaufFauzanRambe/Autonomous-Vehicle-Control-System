@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://avcs.cloud/schemas/v1.0/vehicle_state_payload.json",
+  "title": "AVCS fused vehicle state payload (schema 1.0)",
+  "description": "Payload object of the wire message envelope for the fused vehicle state produced by the sensor fusion pipeline and published to the Kafka topic avcs.processed.vehicle_state. Position is geodetic (WGS84 degrees, meters); velocity and attitude carry both the driver-facing units (m/s, degrees) and the ENU-frame components used downstream.",
+  "type": "object",
+  "required": [
+    "position",
+    "velocity",
+    "attitude",
+    "angular_rate_dps",
+    "covariance_diag",
+    "source_sensors",
+    "quality_flags",
+    "timestamp_ms"
+  ],
+  "properties": {
+    "position": {
+      "type": "object",
+      "required": ["lat", "lon", "alt"],
+      "properties": {
+        "lat": {"type": "number", "minimum": -90, "maximum": 90, "description": "WGS84 latitude in degrees."},
+        "lon": {"type": "number", "minimum": -180, "maximum": 180, "description": "WGS84 longitude in degrees."},
+        "alt": {"type": "number", "minimum": -1000, "maximum": 20000, "description": "Altitude above the WGS84 ellipsoid in meters."}
+      },
+      "additionalProperties": false,
+      "description": "Fused geodetic position estimate."
+    },
+    "velocity": {
+      "type": "object",
+      "required": ["speed_mps", "heading_deg", "vx_enu", "vy_enu"],
+      "properties": {
+        "speed_mps": {"type": "number", "minimum": 0, "maximum": 75, "description": "Speed magnitude in m/s."},
+        "heading_deg": {"type": "number", "minimum": 0, "maximum": 360, "description": "Course over ground in degrees."},
+        "vx_enu": {"type": "number", "minimum": -75, "maximum": 75, "description": "East velocity component in m/s."},
+        "vy_enu": {"type": "number", "minimum": -75, "maximum": 75, "description": "North velocity component in m/s."}
+      },
+      "additionalProperties": false,
+      "description": "Fused velocity estimate in both scalar and ENU forms."
+    },
+    "attitude": {
+      "type": "object",
+      "required": ["roll_deg", "pitch_deg", "yaw_deg", "quaternion"],
+      "properties": {
+        "roll_deg": {"type": "number", "minimum": -90, "maximum": 90, "description": "Roll angle in degrees."},
+        "pitch_deg": {"type": "number", "minimum": -90, "maximum": 90, "description": "Pitch angle in degrees."},
+        "yaw_deg": {"type": "number", "minimum": 0, "maximum": 360, "description": "Yaw (heading) angle in degrees."},
+        "quaternion": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {"type": "number", "minimum": -1, "maximum": 1},
+          "description": "Attitude quaternion [x, y, z, w], normalized."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Fused attitude estimate."
+    },
+    "angular_rate_dps": {
+      "type": "object",
+      "required": ["roll_dps", "pitch_dps", "yaw_dps"],
+      "properties": {
+        "roll_dps": {"type": "number", "minimum": -360, "maximum": 360, "description": "Roll rate in deg/s."},
+        "pitch_dps": {"type": "number", "minimum": -360, "maximum": 360, "description": "Pitch rate in deg/s."},
+        "yaw_dps": {"type": "number", "minimum": -360, "maximum": 360, "description": "Yaw rate in deg/s."}
+      },
+      "additionalProperties": false,
+      "description": "Body angular rates in deg/s."
+    },
+    "covariance_diag": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {"type": "number", "minimum": 0},
+      "description": "Diagonal of the state covariance [x, y, vx, vy, yaw, yaw_rate]."
+    },
+    "source_sensors": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 4},
+      "description": "Sensor IDs whose measurements contributed to this estimate."
+    },
+    "quality_flags": {
+      "type": "object",
+      "required": ["valid"],
+      "properties": {
+        "valid": {"type": "boolean", "description": "Estimate passed all gating checks."},
+        "position_updated": {"type": "boolean", "description": "A position measurement was applied in this step."},
+        "velocity_updated": {"type": "boolean", "description": "A velocity measurement was applied in this step."}
+      },
+      "additionalProperties": {"type": "boolean"},
+      "description": "Booleans describing how the estimate was produced."
+    },
+    "timestamp_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Reference (aligned) time of the fused estimate, epoch milliseconds."
+    }
+  },
+  "additionalProperties": false
+}

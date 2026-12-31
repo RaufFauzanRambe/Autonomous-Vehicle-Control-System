@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://avcs.cloud/schemas/v1.0/radar_payload.json",
+  "title": "AVCS radar sweep payload (schema 1.0)",
+  "description": "Payload object of the wire message envelope for radar sweeps published on avcs/vehicle/{vehicle_id}/sensor/radar and streamed to the Kafka topic avcs.raw.radar. Each track is one detected object in the sensor's polar frame; range rate is positive when the object recedes.",
+  "type": "object",
+  "required": [
+    "sweep_id",
+    "tracks"
+  ],
+  "properties": {
+    "sweep_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Monotonic sweep identifier assigned by the radar driver."
+    },
+    "tracks": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 1024,
+      "description": "Objects tracked in this sweep, ordered by ascending range.",
+      "items": {
+        "type": "object",
+        "required": [
+          "track_id",
+          "range_m",
+          "range_rate_mps",
+          "azimuth_deg",
+          "elevation_deg",
+          "rcs_sqm",
+          "snr_db",
+          "status"
+        ],
+        "properties": {
+          "track_id": {"type": "string", "minLength": 1, "maxLength": 16, "description": "Tracker-assigned object identifier."},
+          "range_m": {"type": "number", "minimum": 0, "maximum": 250, "description": "Radial distance in meters."},
+          "range_rate_mps": {"type": "number", "minimum": -75, "maximum": 75, "description": "Radial velocity in m/s; negative when closing."},
+          "azimuth_deg": {"type": "number", "minimum": -60, "maximum": 60, "description": "Horizontal bearing in degrees, sensor boresight referenced."},
+          "elevation_deg": {"type": "number", "minimum": -20, "maximum": 20, "description": "Vertical bearing in degrees, sensor boresight referenced."},
+          "rcs_sqm": {"type": "number", "minimum": -10, "maximum": 1000, "description": "Radar cross section in square meters."},
+          "snr_db": {"type": "number", "minimum": -20, "maximum": 100, "description": "Detection signal-to-noise ratio in dB."},
+          "status": {"type": "string", "enum": ["new", "confirmed", "lost"], "description": "Tracker lifecycle state of the object."}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

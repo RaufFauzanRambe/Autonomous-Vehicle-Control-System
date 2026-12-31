@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://avcs.cloud/schemas/v1.0/lidar_payload.json",
+  "title": "AVCS LiDAR scan payload (schema 1.0)",
+  "description": "Payload object of the wire message envelope for LiDAR scans published on avcs/vehicle/{vehicle_id}/sensor/lidar and streamed to the Kafka topic avcs.raw.lidar. num_points must equal len(points); the ingestion service enforces that cross-field consistency (JSON Schema alone cannot express it) and splits oversized scans into chunk records.",
+  "type": "object",
+  "required": [
+    "scan_id",
+    "points",
+    "num_points",
+    "rings",
+    "horizontal_fov_deg",
+    "vertical_fov_deg",
+    "point_format"
+  ],
+  "properties": {
+    "scan_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Monotonic scan identifier assigned by the LiDAR driver."
+    },
+    "points": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500000,
+      "description": "Point cloud, one record per return, in the sensor frame.",
+      "items": {
+        "type": "object",
+        "required": ["x", "y", "z", "intensity"],
+        "properties": {
+          "x": {"type": "number", "minimum": -200, "maximum": 200, "description": "X coordinate, sensor frame, meters."},
+          "y": {"type": "number", "minimum": -200, "maximum": 200, "description": "Y coordinate, sensor frame, meters."},
+          "z": {"type": "number", "minimum": -200, "maximum": 200, "description": "Z coordinate, sensor frame, meters."},
+          "intensity": {"type": "number", "minimum": 0, "maximum": 255, "description": "Return intensity, normalized to 0..255."}
+        },
+        "additionalProperties": false
+      }
+    },
+    "num_points": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500000,
+      "description": "Number of returns in this scan; must equal len(points)."
+    },
+    "rings": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 128,
+      "description": "Number of vertical beam rings (channels) of the scanner."
+    },
+    "horizontal_fov_deg": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 360,
+      "description": "Horizontal field of view in degrees."
+    },
+    "vertical_fov_deg": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 180,
+      "description": "Vertical field of view in degrees."
+    },
+    "point_format": {
+      "type": "string",
+      "enum": ["xyz", "xyz_i"],
+      "description": "Point record layout: coordinates only, or coordinates plus intensity."
+    }
+  },
+  "additionalProperties": false
+}
