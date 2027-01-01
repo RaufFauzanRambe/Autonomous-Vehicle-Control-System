@@ -1,0 +1,109 @@
+# ============================================================================
+# AVCS Cloud — EKS cluster and node pool configuration.
+# System avcs-cloud 1.0.0 (production). Consumed by Terraform module
+# tf/modules/eks (aws_eks_cluster + aws_eks_node_group resources).
+# The stateful data tier (Kafka, MQTT, PostgreSQL, Redis, object storage) runs
+# on EC2 in the data subnets — see architecture/network_topology.json and
+# compute/resource_allocation.json.
+# ============================================================================
+
+compute:
+  cluster:
+    name: avcs-prod-us-east-1
+    provider: aws-eks
+    kubernetes_version: "1.29"
+    region: us-east-1
+    availability_zones: [use1-az1, use1-az2, use1-az3]
+    vpc_cidr: 10.0.0.0/16
+    node_subnets:            # private subnets, one /20 per AZ (10.0.64.0/18)
+      - 10.0.64.0/20        # use1-az1
+      - 10.0.80.0/20        # use1-az2
+      - 10.0.96.0/20        # use1-az3
+    api_endpoint_access:
+      public: false          # cluster API is VPC-only
+      private: true
+    networking: aws-vpc-cni   # pod IPs from the VPC, prefix delegation on
+    kubernetes_service_cidr: 10.96.0.0/16
+    authentication: [aws-iam-authenticator, oidc]   # IRSA for ECR/S3 roles
+    secrets_encryption: KMS envelope encryption, key alias/avcs-eks-secrets
+    tags:
+      system: avcs-cloud
+      environment: production
+      owner: cloud-infra
+      data-classification: vehicle-telemetry
+
+  node_pools:
+    general:
+      instance_type: m6g.large
+      architecture: arm64
+      min_size: 3             # one node per AZ at steady state
+      max_size: 6
+      desired_size: 3
+      labels: {workload: general}
+      taints: []              # no taints: system add-ons schedule here
+      purpose: api-gateway, auth-service, validation-service, storage-adapter, ingress, add-ons
+      root_disk: {type: gp3, size_gb: 100}
+    ingestion:
+      instance_type: c6g.2xlarge
+      architecture: arm64
+      min_size: 2
+      max_size: 8
+      desired_size: 3
+      labels: {workload: ingestion}
+      taints:
+        - {key: avcs/ingestion, value: "true", effect: NoSchedule}
+      purpose: ingestion-service pods (network- and crypto-bound)
+      root_disk: {type: gp3, size_gb: 100}
+    processing:
+      instance_type: r6g.2xlarge
+      architecture: arm64
+      min_size: 2
+      max_size: 6
+      desired_size: 3
+      labels: {workload: processing}
+      taints:
+        - {key: avcs/processing, value: "true", effect: NoSchedule}
+      purpose: processing-service pods (memory-bound fusion buffers)
+      root_disk: {type: gp3, size_gb: 100}
+    prediction:
+      instance_type: g5.xlarge
+      architecture: amd64
+      min_size: 1
+      max_size: 2
+      desired_size: 1
+      labels: {workload: prediction, accel: nvidia}
+      taints:
+        - {key: avcs/prediction, value: gpu, effect: NoSchedule}
+      gpu: {vendor: nvidia, model: A10G, count_per_node: 1, driver: nvidia-gpu-operator}
+      purpose: prediction-service pods (GPU trajectory inference)
+      root_disk: {type: gp3, size_gb: 200}
+
+  cluster_autoscaler:
+    enabled: true
+    version: "1.29.3"
+    expander: least-waste
+    balance_similar_node_groups: true
+    scale_down:
+      utilization_threshold: 0.5
+      unneeded_time: 10m
+      delay_after_add: 10m
+      delay_after_delete: 10m
+    max_node_provision_time: 15m
+    respect_taints: true
+    notes: node pools scale independently; pod demand is driven by the HPAs in compute/scaling_policy.yaml
+
+  addons:
+    - coredns
+    - kube-proxy
+    - vpc-cni
+    - metrics-server
+    - cluster-autoscaler      # Helm release
+    - keda                    # Kafka-lag and cron scalers
+    - cert-manager            # internal CA certificates for mTLS
+    - aws-load-balancer-controller
+    - nvidia-gpu-operator
+
+  notes:
+    - All node pools are Graviton arm64 except prediction (amd64 GPU); service images are built multi-arch.
+    - Spot instances are not used in production: ingestion latency must be predictable.
+    - Pod Security Standards: restricted profile enforced cluster-wide.

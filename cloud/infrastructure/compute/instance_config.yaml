@@ -1,0 +1,107 @@
+# ============================================================================
+# AVCS Cloud — per-service container settings (Kubernetes Deployment inputs).
+# System avcs-cloud 1.0.0 (production). Images live in ECR and are tagged with
+# the system version. Non-secret environment values come from ConfigMap
+# avcs-config; secrets from Kubernetes Secret avcs-secrets (values mirror
+# ../.env.example at the repository root). Health paths match the API health
+# routes: /health/live (liveness) and /health/ready (readiness).
+# ============================================================================
+
+services:
+  api-gateway:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/avcs/api-gateway:1.0.0
+    node_pool: general
+    replicas: 3                # one per AZ; HPA up to 6
+    port: 8000
+    resources:
+      requests: {cpu: "500m", memory: "512Mi"}
+      limits: {cpu: "1000m", memory: "1Gi"}
+    probes:
+      liveness:  {path: /health/live,  port: 8000, initial_delay_s: 15, period_s: 20, timeout_s: 3, failure_threshold: 4}
+      readiness: {path: /health/ready, port: 8000, initial_delay_s: 5,  period_s: 10, timeout_s: 2, failure_threshold: 3}
+    env: [AVCS_ENV, AVCS_API_HOST, AVCS_API_PORT, AVCS_LOG_LEVEL, AVCS_CORS_ORIGINS]
+    secret_keys: [AVCS_API_KEY, AVCS_JWT_SECRET, AVCS_JWT_ISSUER, AVCS_JWT_AUDIENCE, AVCS_POSTGRES_DSN, AVCS_REDIS_URL, AVCS_JAEGER_ENDPOINT]
+
+  ingestion-service:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/avcs/ingestion-service:1.0.0
+    node_pool: ingestion
+    replicas: 3                # HPA 2-8
+    port: 8010
+    resources:
+      requests: {cpu: "1000m", memory: "1Gi"}
+      limits: {cpu: "2000m", memory: "2Gi"}
+    probes:
+      liveness:  {path: /health/live,  port: 8010, initial_delay_s: 20, period_s: 20, timeout_s: 3, failure_threshold: 4}
+      readiness: {path: /health/ready, port: 8010, initial_delay_s: 5,  period_s: 10, timeout_s: 2, failure_threshold: 3}
+    env: [AVCS_ENV, AVCS_LOG_LEVEL, AVCS_MQTT_BROKER, AVCS_MQTT_TLS_PORT, AVCS_KAFKA_BOOTSTRAP]
+    secret_keys: [AVCS_MQTT_USERNAME, AVCS_MQTT_PASSWORD, AVCS_KAFKA_USERNAME, AVCS_KAFKA_PASSWORD, AVCS_JAEGER_ENDPOINT]
+
+  processing-service:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/avcs/processing-service:1.0.0
+    node_pool: processing
+    replicas: 3                # HPA 2-6
+    port: 8020
+    resources:
+      requests: {cpu: "4000m", memory: "24Gi"}
+      limits: {cpu: "8000m", memory: "48Gi"}
+    probes:
+      liveness:  {path: /health/live,  port: 8020, initial_delay_s: 30, period_s: 20, timeout_s: 3, failure_threshold: 4}
+      readiness: {path: /health/ready, port: 8020, initial_delay_s: 10, period_s: 10, timeout_s: 2, failure_threshold: 3}
+    env: [AVCS_ENV, AVCS_LOG_LEVEL, AVCS_KAFKA_BOOTSTRAP]
+    secret_keys: [AVCS_KAFKA_USERNAME, AVCS_KAFKA_PASSWORD, AVCS_REDIS_URL, AVCS_JAEGER_ENDPOINT]
+
+  validation-service:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/avcs/validation-service:1.0.0
+    node_pool: general
+    replicas: 2                # HPA 2-4
+    port: 8030
+    resources:
+      requests: {cpu: "750m", memory: "1Gi"}
+      limits: {cpu: "1500m", memory: "2Gi"}
+    probes:
+      liveness:  {path: /health/live,  port: 8030, initial_delay_s: 15, period_s: 20, timeout_s: 3, failure_threshold: 4}
+      readiness: {path: /health/ready, port: 8030, initial_delay_s: 5,  period_s: 10, timeout_s: 2, failure_threshold: 3}
+    env: [AVCS_ENV, AVCS_LOG_LEVEL, AVCS_KAFKA_BOOTSTRAP]
+    secret_keys: [AVCS_KAFKA_USERNAME, AVCS_KAFKA_PASSWORD, AVCS_POSTGRES_DSN, AVCS_JAEGER_ENDPOINT]
+
+  prediction-service:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/avcs/prediction-service:1.0.0
+    node_pool: prediction
+    replicas: 1                # HPA 1-2; one A10G GPU per pod
+    port: 8040
+    resources:
+      requests: {cpu: "3000m", memory: "12Gi", nvidia_com_gpu: 1}
+      limits: {cpu: "4000m", memory: "14Gi", nvidia_com_gpu: 1}
+    probes:
+      liveness:  {path: /health/live,  port: 8040, initial_delay_s: 120, period_s: 20, timeout_s: 5, failure_threshold: 6}
+      readiness: {path: /health/ready, port: 8040, initial_delay_s: 60, period_s: 10, timeout_s: 3, failure_threshold: 5}
+    env: [AVCS_ENV, AVCS_LOG_LEVEL, AVCS_KAFKA_BOOTSTRAP, AVCS_S3_ENDPOINT, AVCS_S3_REGION]
+    secret_keys: [AVCS_KAFKA_USERNAME, AVCS_KAFKA_PASSWORD, AVCS_S3_ACCESS_KEY, AVCS_S3_SECRET_KEY, AVCS_POSTGRES_DSN, AVCS_REDIS_URL]
+
+  storage-adapter:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/avcs/storage-adapter:1.0.0
+    node_pool: general
+    replicas: 2                # HPA 2-4
+    port: 8050
+    resources:
+      requests: {cpu: "1000m", memory: "1Gi"}
+      limits: {cpu: "2000m", memory: "2Gi"}
+    probes:
+      liveness:  {path: /health/live,  port: 8050, initial_delay_s: 20, period_s: 20, timeout_s: 3, failure_threshold: 4}
+      readiness: {path: /health/ready, port: 8050, initial_delay_s: 5,  period_s: 10, timeout_s: 2, failure_threshold: 3}
+    env: [AVCS_ENV, AVCS_LOG_LEVEL, AVCS_S3_ENDPOINT, AVCS_S3_REGION, AVCS_KAFKA_BOOTSTRAP]
+    secret_keys: [AVCS_S3_ACCESS_KEY, AVCS_S3_SECRET_KEY, AVCS_KAFKA_USERNAME, AVCS_KAFKA_PASSWORD, AVCS_POSTGRES_DSN, AVCS_REDIS_URL]
+
+  auth-service:
+    image: 123456789012.dkr.ecr.us-east-1.amazonaws.com/avcs/auth-service:1.0.0
+    node_pool: general
+    replicas: 2                # HPA 2-4
+    port: 8060
+    resources:
+      requests: {cpu: "250m", memory: "256Mi"}
+      limits: {cpu: "500m", memory: "512Mi"}
+    probes:
+      liveness:  {path: /health/live,  port: 8060, initial_delay_s: 10, period_s: 20, timeout_s: 3, failure_threshold: 4}
+      readiness: {path: /health/ready, port: 8060, initial_delay_s: 5,  period_s: 10, timeout_s: 2, failure_threshold: 3}
+    env: [AVCS_ENV, AVCS_LOG_LEVEL, AVCS_JWT_ISSUER, AVCS_JWT_AUDIENCE]
+    secret_keys: [AVCS_JWT_SECRET, AVCS_POSTGRES_DSN, AVCS_REDIS_URL]

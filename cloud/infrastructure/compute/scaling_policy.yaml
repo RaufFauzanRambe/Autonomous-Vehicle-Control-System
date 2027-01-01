@@ -1,0 +1,86 @@
+# ============================================================================
+# AVCS Cloud — horizontal scaling policies per service.
+# System avcs-cloud 1.0.0 (production). CPU targets ~65% per the HPA defaults;
+# Kafka consumer lag > 1000 and MQTT backlog drive the streaming services via
+# KEDA scalers (Prometheus adapter feeds EMQX metrics). Peak-hour pre-warming
+# follows US commute windows, expressed in UTC.
+# ============================================================================
+
+scaling:
+  defaults:
+    cpu_target_percent: 65
+    scale_up_stabilization_s: 60
+    scale_down_stabilization_s: 300
+    scale_down_step: 1 pod at a time
+    principle: scale up fast, scale down slowly
+
+  policies:
+    api-gateway:
+      min_replicas: 3           # one per AZ, protects the 99.9% SLO
+      max_replicas: 6
+      metrics:
+        - {type: cpu, target_percent: 65}
+        - {type: prometheus, metric: http_requests_per_pod, target_per_pod: 400}
+    ingestion-service:
+      min_replicas: 2
+      max_replicas: 8            # node pool ingestion caps at 8 nodes
+      metrics:
+        - {type: cpu, target_percent: 65}
+        - {type: keda-kafka, metric: consumer_group_lag, group: avcs-processing, topics: "avcs.raw.*", threshold: 1000}
+        - {type: prometheus, metric: emqx_mqtt_backlog_messages, threshold: 5000}
+      scale_up_stabilization_s: 30   # lag and backlog must react quickly
+    processing-service:
+      min_replicas: 2
+      max_replicas: 6            # node pool processing caps at 6 nodes
+      metrics:
+        - {type: cpu, target_percent: 65}
+        - {type: keda-kafka, metric: consumer_group_lag, group: avcs-processing, topics: "avcs.raw.*", threshold: 1000}
+        - {type: memory, target_percent: 70}
+    validation-service:
+      min_replicas: 2
+      max_replicas: 4
+      metrics:
+        - {type: cpu, target_percent: 65}
+        - {type: keda-kafka, metric: consumer_group_lag, group: avcs-validation, topics: "avcs.processed.*", threshold: 1000}
+    prediction-service:
+      min_replicas: 1            # never scales to zero: GPU model stays warm
+      max_replicas: 2            # node pool prediction caps at 2 nodes
+      metrics:
+        - {type: cpu, target_percent: 65}
+        - {type: prometheus, metric: gpu_utilization_percent, target: 70}
+        - {type: prometheus, metric: inference_queue_depth, threshold: 50}
+      scale_up_stabilization_s: 120  # GPU nodes provision slowly
+    storage-adapter:
+      min_replicas: 2
+      max_replicas: 4
+      metrics:
+        - {type: cpu, target_percent: 65}
+        - {type: prometheus, metric: write_queue_depth, threshold: 10000}
+    auth-service:
+      min_replicas: 2
+      max_replicas: 4
+      metrics:
+        - {type: cpu, target_percent: 65}
+        - {type: prometheus, metric: http_requests_per_pod, target_per_pod: 300}
+
+  schedules:
+    - name: weekday-morning-prewarm
+      cron: "30 11 * * 1-5"          # 06:30 America/New_York (UTC-5)
+      action: {ingestion-service: 4, processing-service: 4, api-gateway: 4}
+      rationale: vehicles fan out for the morning commute
+    - name: weekday-evening-prewarm
+      cron: "30 20 * * 1-5"          # 15:30 America/New_York (UTC-5)
+      action: {ingestion-service: 4, processing-service: 4, api-gateway: 4}
+      rationale: evening commute + dashboard traffic
+    - name: overnight-scale-down
+      cron: "0 2 * * 1-5"            # 02:00 UTC, fleet mostly parked
+      action: {ingestion-service: 2, processing-service: 2, api-gateway: 3}
+
+  peak_windows:
+    - {window: "12:00-15:00 UTC", expected_load: "1.5x message rate (~15,000 msg/s)"}
+    - {window: "21:00-24:00 UTC", expected_load: "1.4x message rate (~14,000 msg/s)"}
+
+  notes:
+    - KEDA KafkaScalers read broker consumer-group lag directly; no scraping lag in HPA.
+    - MQTT backlog comes from the EMQX Prometheus endpoint via the Prometheus adapter.
+    - HPAs and the cluster-autoscaler are tuned together: max_replicas never exceeds the matching node pool maximum.

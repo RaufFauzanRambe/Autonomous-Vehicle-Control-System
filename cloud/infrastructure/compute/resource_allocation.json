@@ -1,0 +1,40 @@
+{
+  "system": {"name": "AVCS Cloud", "version": "1.0.0", "environment": "production"},
+  "units": {"cpu": "Kubernetes millicores", "memory": "MiB", "storage": "gp3 EBS volumes"},
+  "source_of_truth": "values feed compute/instance_config.yaml resources blocks; the HPA targets live in compute/scaling_policy.yaml",
+  "services": [
+    {"service": "api-gateway", "cpu_request": "500m", "cpu_limit": "1000m", "memory_request_mi": 512, "memory_limit_mi": 1024, "gpu": null,
+     "rationale": "3-6 replicas on the general pool; mostly JSON serialization and auth checks, bursts at dashboard refresh time"},
+    {"service": "ingestion-service", "cpu_request": "1000m", "cpu_limit": "2000m", "memory_request_mi": 1024, "memory_limit_mi": 2048, "gpu": null,
+     "rationale": "TLS termination handoff and sha256 checksums are CPU-bound; each pod handles 1,250-5,000 msg/s on c6g.2xlarge nodes"},
+    {"service": "processing-service", "cpu_request": "4000m", "cpu_limit": "8000m", "memory_request_mi": 24576, "memory_limit_mi": 49152, "gpu": null,
+     "rationale": "fusion buffers for 50 Hz vehicle_state and alignment windows dominate memory; r6g.2xlarge nodes (64 GiB) fit one pod per node"},
+    {"service": "validation-service", "cpu_request": "750m", "cpu_limit": "1500m", "memory_request_mi": 1024, "memory_limit_mi": 2048, "gpu": null,
+     "rationale": "lightweight field checks over ~60,000 msg/s; 2-4 pods keep p95 at 50 ms"},
+    {"service": "prediction-service", "cpu_request": "3000m", "cpu_limit": "4000m", "memory_request_mi": 12288, "memory_limit_mi": 14336, "gpu": "1 x NVIDIA A10G (24 GiB VRAM) per pod",
+     "rationale": "PyTorch trajectory model + fused window batch in VRAM; g5.xlarge nodes run exactly one pod (GPU requests equal limits; GPUs cannot be overcommitted)"},
+    {"service": "storage-adapter", "cpu_request": "1000m", "cpu_limit": "2000m", "memory_request_mi": 1024, "memory_limit_mi": 2048, "gpu": null,
+     "rationale": "multipart upload assembly and parquet writing for ~14 TB/day; 2-4 pods each sustain 2,500-5,000 S3 puts/s"},
+    {"service": "auth-service", "cpu_request": "250m", "cpu_limit": "500m", "memory_request_mi": 256, "memory_limit_mi": 512, "gpu": null,
+     "rationale": "RS256 verification and small queries; two replicas for redundancy, not throughput"}
+  ],
+  "persistent_volumes": [
+    {"component": "postgres-timescaledb", "storage": "2048 GiB gp3 (12,000 provisioned IOPS)", "mount": "/var/lib/postgresql",
+     "rationale": "hypertables at 1 Hz per vehicle plus entity tables; roughly 10-15 GB/day after TimescaleDB compression, so 2 TiB covers > 1 year plus WAL"},
+    {"component": "redis", "storage": "64 GiB gp3, AOF everysec", "mount": "/data",
+     "rationale": "hot cache and dedup windows sized for 1,000 vehicles x 5 min of state; AOF for restart without cache stampede"},
+    {"component": "kafka-cluster", "storage": "3 x 20 TiB gp3 (one volume per broker)", "mount": "/var/lib/kafka",
+     "rationale": "24 h retention at peak ~255 MB/s aggregate needs ~22 TiB of log segments plus headroom"},
+    {"component": "object-storage", "storage": "20 nodes x 16 NVMe x 4 TiB (1280 TiB raw, ~853 TiB usable at EC 4+2)", "mount": "/data",
+     "rationale": "steady-state occupancy of all buckets with retention applied is ~607 TB (65% of usable); expansion to 24 nodes planned at 70% full"}
+  ],
+  "gpu": {
+    "model": "NVIDIA A10G", "count_total": "1-2 (one per g5.xlarge node)", "requests_equal_limits": true,
+    "note": "only the prediction-service requests GPUs; nvidia.com/gpu is an extended resource and cannot be overcommitted"
+  },
+  "rationale_notes": [
+    "requests are set to the 99th-percentile steady-state usage so the scheduler packs pods without throttling",
+    "limits are 2x requests for burst tolerance except the GPU and the memory-bound processing-service (limits sized to one pod per node)",
+    "sum of general-pool requests (api 3x500m + validation 2x750m + storage 2x1000m + auth 2x250m + add-ons and in-cluster observability ~1.5 cores) is ~7 cores, so the cluster-autoscaler settles at four m6g.large nodes at steady state (min 3, max 6)"
+  ]
+}
