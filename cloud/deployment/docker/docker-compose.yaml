@@ -1,0 +1,76 @@
+# Local development stack: edge node + MQTT broker + Grafana.
+# NOT for production — the broker runs without auth (localhost only).
+
+name: av-control-system
+
+services:
+  av-edge:
+    build:
+      context: ../..
+      dockerfile: deployment/docker/Dockerfile
+    image: av-edge-node:local
+    container_name: av-edge
+    restart: unless-stopped
+    environment:
+      VEHICLE_ID: AV-001
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      # Local stack has no Vault — dev-mode env secrets (never in prod).
+      AV_DEV_MODE: "true"
+      CLOUD_METRICS_ENDPOINT: ""        # offline buffering
+      AV_SECRETS_MQTT_TOKEN: dev-token
+    volumes:
+      - edge-logs:/var/log/av
+      - edge-models:/var/lib/av/models
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 4g
+        reservations:
+          cpus: "1.0"
+          memory: 1g
+    # Host network not required; expose nothing — the node only talks to
+    # the broker and outbound HTTPS.
+    security_opt:
+      - no-new-privileges:true
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    container_name: av-mosquitto
+    restart: unless-stopped
+    # no-auth config shipped inside the image: local dev only.
+    command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - mosquitto-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-h", "localhost", "-t", "healthcheck", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional: scrape & visualize metrics locally.
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: av-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin          # local only
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - av-edge
+
+volumes:
+  edge-logs:
+  edge-models:
+  mosquitto-data:
+  grafana-data:

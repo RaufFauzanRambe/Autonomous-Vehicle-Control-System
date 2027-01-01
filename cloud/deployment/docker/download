@@ -1,0 +1,42 @@
+# Never bake these into the edge image.
+# (Secrets additionally blocked by security/secret_management.yaml policy.)
+
+# VCS / CI
+.git
+.gitignore
+.github
+.gitlab-ci.yml
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Local dev / test data
+tests/
+*.log
+*.jsonl
+.env
+.env.*
+docker-compose*.yaml
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Large artifacts — models are mounted at runtime, not baked in
+*.onnx
+*.pt
+*.bin
+deployment/kubernetes/
