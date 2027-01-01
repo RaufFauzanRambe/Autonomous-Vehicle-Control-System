@@ -1,0 +1,111 @@
+{
+  "metadata_version": "1.1.0",
+  "updated_at": "2026-11-18T09:41:00Z",
+  "models": {
+    "yolov8s_av": {
+      "name": "yolov8s_av",
+      "display_name": "Vehicle-Domain Object Detector (YOLOv8s)",
+      "task": "object_detection",
+      "architecture": "yolov8s",
+      "framework": "pytorch 2.4 -> onnx 1.16 export",
+      "classes": ["person", "bicycle", "car", "motorcycle", "bus", "truck", "traffic_light", "stop_sign", "road_block", "animal"],
+      "input": {"shape": [1, 3, 640, 640], "dtype": "float32", "layout": "NCHW", "normalization": "imagenet"},
+      "output": {"layout": "[N, 5+num_classes] rows of [x_center, y_center, w, h, objectness, class_scores...]"},
+      "metrics": {
+        "map_50_95": 0.512,
+        "map_50": 0.781,
+        "person_ap_50": 0.874,
+        "car_ap_50": 0.921,
+        "avg_inference_ms_orin": 14.6
+      },
+      "training": {
+        "datasets": ["av_fleet_2026_h1", "argoverse2", "bdd100k", "internal_german_highways"],
+        "samples": 1840000,
+        "epochs": 120,
+        "augmentations": ["mosaic", "hsv_jitter", "rain_augmentation", "night_augmentation"]
+      },
+      "limitations": [
+        "Reduced recall for partially occluded pedestrians at night (< 25 lux)",
+        "Not validated for snow depths above 10 cm"
+      ],
+      "owner": "perception-team",
+      "trained_at": "2026-10-02"
+    },
+    "lane_segnet_v3": {
+      "name": "lane_segnet_v3",
+      "display_name": "Lane Segmentation Network",
+      "task": "lane_segmentation",
+      "architecture": "segnet-light with lane-attention decoder",
+      "framework": "pytorch 2.4 -> onnx 1.16 export",
+      "input": {"shape": [1, 3, 720, 1280], "dtype": "float32", "layout": "NCHW", "normalization": "imagenet"},
+      "output": {"shape": [1, 4, 720, 1280], "description": "per-pixel logits: background, ego-left lane, ego-right lane, adjacent lane"},
+      "metrics": {
+        "lane_iou": 0.873,
+        "max_lane_gap_m": 8.4,
+        "avg_inference_ms_orin": 11.2
+      },
+      "training": {
+        "datasets": ["av_fleet_2026_h1", "culane", "internal_toll_lanes"],
+        "samples": 960000,
+        "epochs": 90
+      },
+      "limitations": [
+        "Lane merges and forks may produce double detections",
+        "Unmarked rural roads fall back to the classical estimator"
+      ],
+      "owner": "perception-team",
+      "trained_at": "2026-09-14"
+    },
+    "traffic_lstm_v2": {
+      "name": "traffic_lstm_v2",
+      "display_name": "Traffic Condition Forecaster",
+      "task": "traffic_prediction",
+      "architecture": "2-layer LSTM (64 hidden) + linear head",
+      "framework": "pytorch 2.4 -> onnx 1.16 export",
+      "input": {"shape": [1, 30, 4], "description": "30 timesteps of [speed_kmh, occupancy, flow_veh_h, time_of_day_sin_cos packed to 4 features]"},
+      "output": {"shape": [1, 15], "description": "predicted speed + occupancy for horizons 1..15 min"},
+      "metrics": {
+        "speed_mae_kmh_5min": 4.2,
+        "speed_mae_kmh_15min": 7.9,
+        "occupancy_mae_5min": 0.061
+      },
+      "training": {
+        "datasets": ["fleet_telemetry_2026", "highway_loop_detectors"],
+        "samples": 21000000,
+        "epochs": 40
+      },
+      "limitations": [
+        "Accuracy degrades past 15 min horizon",
+        "Not calibrated for incidents (uses incident flag as input, if available)"
+      ],
+      "owner": "prediction-team",
+      "trained_at": "2026-08-30"
+    },
+    "lidar_obstaclenet_v1": {
+      "name": "lidar_obstaclenet_v1",
+      "display_name": "LiDAR Obstacle Segmentation Network",
+      "task": "obstacle_detection",
+      "architecture": "pillar feature encoder + lightweight point head",
+      "framework": "pytorch 2.4 -> onnx 1.16 export (int8 static PTQ)",
+      "input": {"shape": "Nx4 point cloud (x, y, z, intensity)", "dtype": "float32"},
+      "output": {"description": "per-point obstacle probability + class logits"},
+      "metrics": {
+        "obstacle_f1_50m": 0.902,
+        "obstacle_f1_100m": 0.831,
+        "avg_inference_ms_orin": 18.9
+      },
+      "training": {
+        "datasets": ["av_fleet_2026_h1_lidar", "kitti", "nu_scenes"],
+        "samples": 3800,
+        "epochs": 60,
+        "calibration": "int8 static, 512-sample representative set"
+      },
+      "limitations": [
+        "Sparse returns beyond 120 m may be missed",
+        "Dense rain (> 20 mm/h) increases false positives on spray"
+      ],
+      "owner": "perception-team",
+      "trained_at": "2026-10-21"
+    }
+  }
+}

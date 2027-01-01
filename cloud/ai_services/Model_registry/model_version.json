@@ -1,0 +1,81 @@
+{
+  "versioning_scheme": "semver",
+  "updated_at": "2026-11-18T09:41:00Z",
+  "channels": {
+    "production": {
+      "yolov8s_av": "1.4.2",
+      "lane_segnet_v3": "3.1.0",
+      "traffic_lstm_v2": "2.2.1",
+      "lidar_obstaclenet_v1": "1.0.3"
+    },
+    "staging": {
+      "yolov8s_av": "1.5.0-rc.1",
+      "lane_segnet_v3": "3.1.0",
+      "traffic_lstm_v2": "2.2.1",
+      "lidar_obstaclenet_v1": "1.1.0-rc.2"
+    },
+    "canary": {
+      "yolov8s_av": "1.5.0-rc.1",
+      "lane_segnet_v3": "3.1.0",
+      "traffic_lstm_v2": "2.2.1",
+      "lidar_obstaclenet_v1": "1.0.3"
+    }
+  },
+  "rollout_policy": {
+    "strategy": "blue-green with shadow evaluation",
+    "canary_fleet_size": 12,
+    "canary_min_duration_hours": 48,
+    "promotion_criteria": {
+      "min_frames_evaluated": 5000000,
+      "max_regression_map_50": 0.01,
+      "max_latency_increase_percent": 10,
+      "zero_new_safety_flags": true
+    },
+    "rollback": {
+      "trigger": "any safety flag OR map_50 regression > 0.03",
+      "max_seconds_to_rollback": 120
+    }
+  },
+  "history": [
+    {
+      "model": "yolov8s_av",
+      "version": "1.4.2",
+      "channel": "production",
+      "promoted_at": "2026-11-04T08:12:00Z",
+      "promoted_by": "release-bot+approver=j.smith",
+      "notes": "Night-rain fine-tune; person AP@50 +0.031"
+    },
+    {
+      "model": "yolov8s_av",
+      "version": "1.4.1",
+      "channel": "production",
+      "promoted_at": "2026-09-27T14:30:00Z",
+      "promoted_by": "release-bot+approver=l.chen",
+      "notes": "Traffic-light class threshold fix"
+    },
+    {
+      "model": "lane_segnet_v3",
+      "version": "3.1.0",
+      "channel": "production",
+      "promoted_at": "2026-10-12T10:05:00Z",
+      "promoted_by": "release-bot+approver=j.smith",
+      "notes": "Lane-attention decoder; toll-lane dataset added"
+    },
+    {
+      "model": "traffic_lstm_v2",
+      "version": "2.2.1",
+      "channel": "production",
+      "promoted_at": "2026-09-01T09:00:00Z",
+      "promoted_by": "release-bot+approver=a.novak",
+      "notes": "Time-of-day encoding bugfix"
+    },
+    {
+      "model": "lidar_obstaclenet_v1",
+      "version": "1.0.3",
+      "channel": "production",
+      "promoted_at": "2026-10-29T16:45:00Z",
+      "promoted_by": "release-bot+approver=l.chen",
+      "notes": "int8 static quantization refresh, spray FP reduction"
+    }
+  ]
+}
