@@ -1,0 +1,99 @@
+# Fleet-cloud backend: telemetry ingestion + monitoring services.
+# (The vehicle-side edge node is deployed via OTA with deployment/docker/.)
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: av-fleet-backend
+  namespace: av-fleet
+  labels:
+    app.kubernetes.io/name: av-fleet-backend
+    app.kubernetes.io/part-of: av-control-system
+    app.kubernetes.io/component: ingestion
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0          # never drop below quorum during deploys
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: av-fleet-backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: av-fleet-backend
+        app.kubernetes.io/part-of: av-control-system
+    spec:
+      serviceAccountName: av-fleet-backend
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: av-fleet-backend
+      containers:
+        - name: backend
+          image: ghcr.io/av-fleet/av-fleet-backend:1.4.2   # set by CI
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: av-fleet-config
+            - secretRef:
+                name: av-fleet-secrets
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /var/log/av
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+      terminationGracePeriodSeconds: 45   # drain in-flight telemetry batches

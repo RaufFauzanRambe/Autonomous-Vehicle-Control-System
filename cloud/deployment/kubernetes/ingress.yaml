@@ -1,0 +1,51 @@
+# Ingress for the fleet console (dashboards + API).
+# Requires: ingress-nginx controller + cert-manager (ClusterIssuer "letsencrypt").
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: av-fleet-console
+  namespace: av-fleet
+  labels:
+    app.kubernetes.io/part-of: av-control-system
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # Security headers (defense in depth — the app sets them too).
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Frame-Options: DENY";
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+      more_set_headers "Strict-Transport-Security: max-age=63072000; includeSubDomains; preload";
+    # mTLS passthrough for API clients using vehicle/service certificates.
+    nginx.ingress.kubernetes.io/auth-tls-secret: "av-fleet/fleet-ca"
+    nginx.ingress.kubernetes.io/auth-tls-verify-client: "optional_no_ca"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - console.fleet.av.example.com
+        - api.fleet.av.example.com
+      secretName: av-fleet-console-tls
+  rules:
+    - host: console.fleet.av.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 3000
+    - host: api.fleet.av.example.com
+      http:
+        paths:
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: av-fleet-backend
+                port:
+                  number: 80

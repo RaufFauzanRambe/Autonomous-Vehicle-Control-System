@@ -1,0 +1,53 @@
+# Namespace hygiene for av-fleet: quotas + default limits.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: av-fleet
+  labels:
+    app.kubernetes.io/part-of: av-control-system
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: av-fleet-quota
+  namespace: av-fleet
+spec:
+  hard:
+    requests.cpu: "8"
+    requests.memory: 16Gi
+    limits.cpu: "16"
+    limits.memory: 32Gi
+    pods: "40"
+    services.loadbalancers: "0"    # ingress only; no direct LB exposure
+    persistentvolumeclaims: "10"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: av-fleet-limits
+  namespace: av-fleet
+spec:
+  limits:
+    # Every container gets sane defaults so a forgotten resources block
+    # can never starve the namespace.
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 512Mi
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      max:
+        cpu: "4"
+        memory: 8Gi
+      min:
+        cpu: 50m
+        memory: 64Mi
+    - type: Pod
+      max:
+        cpu: "8"
+        memory: 16Gi

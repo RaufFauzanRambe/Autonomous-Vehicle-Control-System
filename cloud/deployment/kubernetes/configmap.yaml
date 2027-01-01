@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: av-fleet-config
+  namespace: av-fleet
+  labels:
+    app.kubernetes.io/part-of: av-control-system
+data:
+  # --- service identity ------------------------------------------------
+  FLEET_ID: "fleet-01"
+  LOG_LEVEL: "INFO"
+
+  # --- MQTT ------------------------------------------------------------
+  MQTT_BROKER_HOST: "av-mqtt.av-fleet.svc.cluster.local"
+  MQTT_BROKER_PORT: "8883"
+
+  # --- telemetry ingestion ----------------------------------------------
+  TELEMETRY_BATCH_MAX_RECORDS: "500"
+  TELEMETRY_FLUSH_INTERVAL_S: "60"
+  TELEMETRY_SCHEMA_PATH: "vehicle_communication/telemetry/telemetry_schema.json"
+
+  # --- AI services -------------------------------------------------------
+  MODEL_CONFIG_PATH: "ai_services/model_registry/model_config.yaml"
+  MODEL_MANIFEST_PATH: "ai_services/model_registry/model_manifest.json"
+  INFERENCE_PIPELINE_TIMEOUT_MS: "250"
+
+  # --- monitoring ---------------------------------------------------------
+  METRICS_BATCH_SIZE: "100"
+  ALERT_RULES_PATH: "monitoring/alert_rules.yaml"
+  HEALTH_EVALUATION_INTERVAL_S: "30"
+
+  # --- security (non-secret settings only; secrets live in Vault) --------
+  AUDIT_LOG_DIR: "/var/log/av/audit"
+  AUDIT_VERIFY_NIGHTLY: "true"
+  TLS_MIN_VERSION: "1.3"
+  AV_DEV_MODE: "false"          # CI blocks promotion when this is "true"

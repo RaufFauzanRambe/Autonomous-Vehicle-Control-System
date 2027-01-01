@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: av-fleet-backend
+  namespace: av-fleet
+  labels:
+    app.kubernetes.io/part-of: av-control-system
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: av-fleet-backend
+  namespace: av-fleet
+  labels:
+    app.kubernetes.io/name: av-fleet-backend
+    app.kubernetes.io/part-of: av-control-system
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: /metrics
+    prometheus.io/port: "9090"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: av-fleet-backend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: av-fleet-backend
+  namespace: av-fleet
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: av-fleet-backend
