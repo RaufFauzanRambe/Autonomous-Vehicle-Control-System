@@ -1,0 +1,60 @@
+{
+  "system": {"name": "AVCS Cloud", "version": "1.0.0", "environment": "production"},
+  "legend": {"hard": "consumer startup blocks until the dependency is healthy", "soft": "consumer starts and degrades gracefully"},
+  "edges": [
+    {"from": "ingestion-service", "to": "mqtt-broker", "kind": "hard", "purpose": "subscribes to avcs/vehicle/+/sensor/+ and avcs/vehicle/+/telemetry"},
+    {"from": "ingestion-service", "to": "kafka-cluster", "kind": "hard", "purpose": "produces avcs.raw.* and avcs.telemetry"},
+    {"from": "processing-service", "to": "kafka-cluster", "kind": "hard", "purpose": "consumes avcs.raw.* (group avcs-processing); produces avcs.processed.*"},
+    {"from": "processing-service", "to": "redis", "kind": "soft", "purpose": "dedup window state and fusion windows"},
+    {"from": "validation-service", "to": "kafka-cluster", "kind": "hard", "purpose": "consumes avcs.processed.*; produces avcs.deadletter and avcs.alerts"},
+    {"from": "validation-service", "to": "postgres-timescaledb", "kind": "soft", "purpose": "loads quality thresholds (pass 0.85 / warn 0.70)"},
+    {"from": "storage-adapter", "to": "object-storage", "kind": "hard", "purpose": "writes the 7 avcs-* buckets"},
+    {"from": "storage-adapter", "to": "postgres-timescaledb", "kind": "hard", "purpose": "writes hypertables and entity tables"},
+    {"from": "storage-adapter", "to": "redis", "kind": "soft", "purpose": "refreshes the hot cache"},
+    {"from": "storage-adapter", "to": "kafka-cluster", "kind": "soft", "purpose": "reads avcs.telemetry for bucket writes"},
+    {"from": "prediction-service", "to": "postgres-timescaledb", "kind": "hard", "purpose": "reads fused vehicle_state windows"},
+    {"from": "prediction-service", "to": "object-storage", "kind": "hard", "purpose": "loads models from avcs-models"},
+    {"from": "prediction-service", "to": "kafka-cluster", "kind": "soft", "purpose": "publishes safety alerts to avcs.alerts"},
+    {"from": "prediction-service", "to": "redis", "kind": "soft", "purpose": "caches recent predictions"},
+    {"from": "api-gateway", "to": "auth-service", "kind": "hard", "purpose": "JWT verification (RS256) and API-key validation"},
+    {"from": "api-gateway", "to": "prediction-service", "kind": "soft", "purpose": "gRPC prediction calls"},
+    {"from": "api-gateway", "to": "postgres-timescaledb", "kind": "hard", "purpose": "fleet, sensor and telemetry queries"},
+    {"from": "api-gateway", "to": "redis", "kind": "soft", "purpose": "hot reads and rate-limit counters"},
+    {"from": "auth-service", "to": "postgres-timescaledb", "kind": "hard", "purpose": "users, API keys, revocation lists"},
+    {"from": "auth-service", "to": "redis", "kind": "soft", "purpose": "token cache"},
+    {"from": "grafana", "to": "prometheus", "kind": "hard", "purpose": "dashboard data source"}
+  ],
+  "startup_order": [
+    {"phase": 1, "components": ["object-storage", "postgres-timescaledb", "redis"], "wait": "health green before phase 2"},
+    {"phase": 2, "components": ["mqtt-broker", "kafka-cluster"], "wait": "listeners up on 8883 and 9092 before phase 3"},
+    {"phase": 3, "components": ["auth-service", "storage-adapter"], "wait": "auth and persistence ready"},
+    {"phase": 4, "components": ["ingestion-service"], "wait": "subscribed to MQTT, producing to Kafka"},
+    {"phase": 5, "components": ["processing-service", "validation-service"], "wait": "consumer group rebalanced"},
+    {"phase": 6, "components": ["prediction-service"], "wait": "model loaded from avcs-models"},
+    {"phase": 7, "components": ["api-gateway"], "wait": "readiness probe 200 on /health/ready"},
+    {"phase": 8, "components": ["prometheus", "jaeger", "grafana"], "note": "observability may start in parallel; ordered last so it captures the full startup"}
+  ],
+  "health_checks": {
+    "api-gateway":        {"readiness": "/health/ready", "liveness": "/health/live", "port": 8000, "interval_s": 10},
+    "ingestion-service":  {"readiness": "/health/ready", "liveness": "/health/live", "port": 8010, "interval_s": 10},
+    "processing-service": {"readiness": "/health/ready", "liveness": "/health/live", "port": 8020, "interval_s": 10},
+    "validation-service": {"readiness": "/health/ready", "liveness": "/health/live", "port": 8030, "interval_s": 10},
+    "prediction-service": {"readiness": "/health/ready", "liveness": "/health/live", "port": 8040, "interval_s": 10},
+    "storage-adapter":   {"readiness": "/health/ready", "liveness": "/health/live", "port": 8050, "interval_s": 10},
+    "auth-service":       {"readiness": "/health/ready", "liveness": "/health/live", "port": 8060, "interval_s": 10},
+    "infra": "stateful tier health: postgres pg_isready, redis PING, MinIO /minio/health/cluster, Kafka broker JMX, EMQX /status"
+  },
+  "blast_radius": {
+    "mqtt-broker": "Vehicle uplink pauses for disconnected sessions; QoS 1 + session expiry 3600 s lets vehicles buffer locally. Ingestion and downstream go idle, no data lost within the session window. NLB health checks drain 8883.",
+    "kafka-cluster": "Ingestion stops producing and processing/validation/storage stop consuming; Kafka itself buffers at the producer. Vehicles keep buffering; after recovery the pipeline resumes from committed offsets and the 24 h retention window covers replay.",
+    "postgres-timescaledb": "auth-service cannot issue tokens (existing JWTs stay valid up to 15 min); api-gateway serving degrades to cached reads; storage-adapter buffers writes and back-fills hypertables from object storage after failover to the replica (promoted under 60 s).",
+    "redis": "api-gateway falls back to Postgres reads (higher latency); processing-service falls back to in-process dedup windows; rate limits become local per-pod. No data loss, higher p95.",
+    "object-storage": "storage-adapter write queue grows (bounded at 10,000 records; then ingestion backpressures to Kafka). Prediction-service cannot load new models (existing model stays in memory). Replication to eu-west-1 pauses.",
+    "auth-service": "api-gateway serves only already-verified cached tokens (max 15 min) and rejects new sessions; fleet data ingestion itself is unaffected.",
+    "storage-adapter": "Validated data accumulates in Kafka (24 h retention headroom); API reads still served from Postgres/Redis; alerts fire on write-queue depth.",
+    "prediction-service": "Prediction endpoints return 503 and the API flags degraded predictions; ingestion and storage pipelines are unaffected.",
+    "api-gateway": "External consumers lose REST/WebSocket access; internal pipeline continues ingesting and storing data. Blast radius limited to serving.",
+    "grafana": "Dashboards unavailable; alerting via Prometheus Alertmanager continues (independent path)."
+  },
+  "cycles": "none; the dependency graph is a DAG (verified against system_components.json depends_on fields)"
+}

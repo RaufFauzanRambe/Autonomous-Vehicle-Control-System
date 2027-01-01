@@ -1,0 +1,80 @@
+{
+  "system": {"name": "AVCS Cloud", "version": "1.0.0", "environment": "production"},
+  "vpc": {"name": "avcs-prod-vpc", "cidr": "10.0.0.0/16", "region": "us-east-1", "dns_support": true, "dns_hostnames": true,
+          "flow_logs": "all traffic -> avcs-vpc-flowlogs bucket, 90-day retention"},
+  "subnets": [
+    {"name": "public-use1-az1", "cidr": "10.0.0.0/24", "az": "use1-az1", "tier": "public", "route_table": "public-rt", "purpose": "public NLB and NAT gateway egress"},
+    {"name": "private-use1-az1", "cidr": "10.0.64.0/20", "az": "use1-az1", "tier": "private", "route_table": "private-rt", "purpose": "EKS worker nodes (all node pools)"},
+    {"name": "private-use1-az2", "cidr": "10.0.80.0/20", "az": "use1-az2", "tier": "private", "route_table": "private-rt", "purpose": "EKS worker nodes"},
+    {"name": "private-use1-az3", "cidr": "10.0.96.0/20", "az": "use1-az3", "tier": "private", "route_table": "private-rt", "purpose": "EKS worker nodes"},
+    {"name": "data-use1-az1", "cidr": "10.0.128.0/20", "az": "use1-az1", "tier": "data", "route_table": "data-rt", "purpose": "Kafka, MQTT, PostgreSQL, Redis, object storage"},
+    {"name": "data-use1-az2", "cidr": "10.0.144.0/20", "az": "use1-az2", "tier": "data", "route_table": "data-rt", "purpose": "stateful tier replicas"},
+    {"name": "data-use1-az3", "cidr": "10.0.160.0/20", "az": "use1-az3", "tier": "data", "route_table": "data-rt", "purpose": "stateful tier replicas"}
+  ],
+  "subnet_notes": "Private subnets are the three /20s of 10.0.64.0/18; data subnets are three /20s of 10.0.128.0/18. 10.0.112.0/20 and 10.0.176.0/20 are reserved for expansion.",
+  "gateways": {
+    "internet_gateway": {"name": "igw-avcs", "purpose": "public subnet internet access for the NLB"},
+    "nat_gateway": {"name": "nat-avcs", "subnet": "public-use1-az1", "private_ip": "10.0.0.20", "purpose": "egress for private subnets (AWS APIs, ECR, patching)",
+                    "bandwidth": "5 Gbps per flow, 45 Gbps aggregate", "ha_note": "single NAT in use1-az1; second NAT in use1-az2 is a planned HA item"}
+  },
+  "load_balancers": [
+    {"name": "nlb-public", "type": "network", "scheme": "internet-facing", "subnet": "public-use1-az1",
+     "listeners": {"443": {"protocol": "TCP passthrough", "targets": "ingress-nginx NodePort 31234", "hosts": ["api.avcs.example.com", "ingest.avcs.example.com"]},
+                   "8883": {"protocol": "TCP passthrough", "targets": "mqtt-broker:8883"}},
+     "throughput": "~1.25 Gbps average, ~1.9 Gbps peak fleet ingress"},
+    {"name": "ilb-api", "type": "network", "scheme": "internal", "ip": "10.0.64.5",
+     "listeners": {"8000": {"targets": "api-gateway pods"}}, "purpose": "stable internal VPC entry point for api-gateway"},
+    {"name": "ilb-object", "type": "network", "scheme": "internal", "ip": "10.0.128.5",
+     "listeners": {"9000": {"targets": "object-storage nodes (S3 API)"}, "9001": {"targets": "object-storage console"}},
+     "dns": "s3.avcs.internal"}
+  ],
+  "security_groups": [
+    {"id": "sg-nlb-public", "purpose": "public load balancer", "ingress": [
+      {"port": 443, "protocol": "TCP", "source": "0.0.0.0/0", "note": "HTTPS from fleet/operators"},
+      {"port": 8883, "protocol": "TCP", "source": "0.0.0.0/0", "note": "MQTT over TLS from vehicles"}]},
+    {"id": "sg-mqtt-broker", "purpose": "EMQX nodes", "ingress": [
+      {"port": 8883, "protocol": "TCP", "source": "sg-nlb-public", "note": "vehicle mTLS via NLB"},
+      {"port": 1883, "protocol": "TCP", "source": "sg-eks-nodes", "note": "plaintext internal clients (VPC only)"},
+      {"port": 8883, "protocol": "TCP", "source": "sg-eks-nodes", "note": "ingestion-service subscribe"}]},
+    {"id": "sg-eks-nodes", "purpose": "EKS worker nodes", "ingress": [
+      {"port": 31234, "protocol": "TCP", "source": "sg-nlb-public", "note": "ingress-nginx NodePort"},
+      {"port": 30000, "protocol": "TCP", "source": "10.0.0.0/24", "note": "admin diagnostics from public subnet hosts only"},
+      {"ports": "all", "protocol": "ALL", "source": "sg-eks-nodes", "note": "intra-cluster pod traffic"}]},
+    {"id": "sg-kafka", "purpose": "Kafka brokers", "ingress": [
+      {"port": 9092, "protocol": "TCP", "source": "sg-eks-nodes", "note": "SASL_SSL client listener"},
+      {"port": 9093, "protocol": "TCP", "source": "sg-eks-nodes", "note": "TLS listener for tooling"},
+      {"ports": "9092-9093", "protocol": "TCP", "source": "sg-kafka", "note": "inter-broker replication"}]},
+    {"id": "sg-postgres", "purpose": "PostgreSQL/TimescaleDB", "ingress": [
+      {"port": 5432, "protocol": "TCP", "source": "sg-eks-nodes", "note": "service pods only"}]},
+    {"id": "sg-redis", "purpose": "Redis", "ingress": [
+      {"port": 6379, "protocol": "TCP", "source": "sg-eks-nodes", "note": "service pods only"}]},
+    {"id": "sg-object-storage", "purpose": "MinIO nodes", "ingress": [
+      {"port": 9000, "protocol": "TCP", "source": "sg-eks-nodes", "note": "S3 API"},
+      {"port": 9001, "protocol": "TCP", "source": "10.0.0.0/24", "note": "console, admin subnet only"}]},
+    {"id": "sg-observability", "purpose": "Prometheus/Grafana/Jaeger", "ingress": [
+      {"port": 9090, "protocol": "TCP", "source": "sg-eks-nodes"},
+      {"port": 3000, "protocol": "TCP", "source": "10.0.0.0/24", "note": "operator dashboards"},
+      {"port": 16686, "protocol": "TCP", "source": "sg-eks-nodes"}]}
+  ],
+  "dns_zones": {
+    "private_zone": {"name": "avcs.internal", "records": {
+      "api.avcs.internal": "10.0.64.5 (ilb-api)", "ingest.avcs.internal": "ingestion-service ClusterIP", "process.avcs.internal": "processing-service ClusterIP",
+      "validate.avcs.internal": "validation-service ClusterIP", "predict.avcs.internal": "prediction-service ClusterIP",
+      "storage.avcs.internal": "storage-adapter ClusterIP", "auth.avcs.internal": "auth-service ClusterIP",
+      "mqtt.avcs.internal": "3 A records (EMQX nodes)", "kafka.avcs.internal": "3 A records (brokers)",
+      "postgres.avcs.internal": "primary A record", "redis.avcs.internal": "primary A record",
+      "s3.avcs.internal": "10.0.128.5 (ilb-object)", "prometheus.avcs.internal / grafana.avcs.internal / jaeger.avcs.internal": "ClusterIPs"}},
+    "public_zone": {"name": "avcs.example.com", "records": {
+      "api.avcs.example.com": "A -> nlb-public (static EIPs)", "mqtt.avcs.example.com": "A -> nlb-public (static EIPs)",
+      "ingest.avcs.example.com": "A -> nlb-public (static EIPs)",
+      "auth.avcs.example.com": "CNAME -> api.avcs.example.com (JWT issuer identifier; OIDC discovery served by api-gateway)"}}
+  },
+  "fleet_connectivity": {
+    "transport": "public internet, LTE/5G per vehicle",
+    "mutual_tls": "vehicle client certificates issued by the AVCS Vehicle CA; broker presents *.avcs.example.com certificate",
+    "mqtt": "mqtt.avcs.example.com:8883, MQTT 5.0, QoS 1, keepalive 60 s",
+    "https_bulk": "ingest.avcs.example.com:443, TLS 1.3, chunked batches",
+    "uplink_per_vehicle": "~1.3 Mbps average",
+    "fleet_aggregate": "~1.25 Gbps average, ~1.9 Gbps peak"
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "system": {
+    "name": "AVCS Cloud",
+    "id": "avcs-cloud",
+    "version": "1.0.0",
+    "environment": "production",
+    "schema_version": "1.0",
+    "description": "Cloud tier of the Autonomous Vehicle Control System: ingests ~10,000 sensor messages/s from a ~1,000-vehicle fleet, fuses and validates the streams, persists them to S3-compatible object storage, TimescaleDB and Redis, and serves fleet, telemetry and trajectory-prediction APIs."
+  },
+  "regions": {
+    "primary": "us-east-1",
+    "availability_zones": ["use1-az1", "use1-az2", "use1-az3"],
+    "secondary": "eu-west-1",
+    "secondary_role": "cross-region replication target for avcs-processed and disaster-recovery standby",
+    "cluster": "avcs-prod-us-east-1",
+    "platform": "Kubernetes (AWS EKS) v1.29"
+  },
+  "availability_targets": {
+    "api_slo_percent": 99.9,
+    "ingestion_availability_percent": 99.95,
+    "measurement_window": "rolling 30 days",
+    "latency_objective": "p95 from vehicle publish to processed vehicle_state <= 1500 ms",
+    "rto_minutes": 30,
+    "rpo_minutes": 5,
+    "multi_az": true,
+    "error_budget_policy": "freeze feature rollouts once 50% of the monthly error budget is spent"
+  },
+  "tiers": [
+    {
+      "id": "edge-vehicle",
+      "purpose": "Autonomous vehicles capture camera, LiDAR, radar and GPS data, wrap frames in the AVCS message envelope and uplink them to the cloud over the public internet.",
+      "components": ["vehicle-fleet"],
+      "upstream": [],
+      "downstream": ["ingestion"]
+    },
+    {
+      "id": "ingestion",
+      "purpose": "Terminates vehicle connectivity (MQTT 5.0 over mTLS on 8883, HTTPS bulk upload on 443), verifies envelope checksums and buffers raw streams durably in Kafka.",
+      "components": ["mqtt-broker", "ingestion-service", "kafka-cluster"],
+      "upstream": ["edge-vehicle"],
+      "downstream": ["processing"]
+    },
+    {
+      "id": "processing",
+      "purpose": "Consumes avcs.raw.* and runs cleaning/deduplication, timestamp alignment, coordinate transforms, sensor fusion (50 Hz vehicle_state) and outlier detection.",
+      "components": ["processing-service"],
+      "upstream": ["ingestion"],
+      "downstream": ["validation"]
+    },
+    {
+      "id": "validation",
+      "purpose": "Gates records on schema, data quality, timestamp skew and sensor integrity; rejects flow to avcs.deadletter and warnings to avcs.alerts.",
+      "components": ["validation-service"],
+      "upstream": ["processing"],
+      "downstream": ["storage"]
+    },
+    {
+      "id": "storage",
+      "purpose": "Persists validated records to the object buckets, TimescaleDB hypertables and the Redis hot cache.",
+      "components": ["storage-adapter", "object-storage", "postgres-timescaledb", "redis"],
+      "upstream": ["validation"],
+      "downstream": ["serving"]
+    },
+    {
+      "id": "serving",
+      "purpose": "Authenticates callers, serves REST and WebSocket APIs, and computes trajectory predictions from fused state and models in avcs-models.",
+      "components": ["api-gateway", "auth-service", "prediction-service"],
+      "upstream": ["storage"],
+      "downstream": ["edge-vehicle"]
+    },
+    {
+      "id": "operations",
+      "purpose": "Metrics, dashboards and distributed tracing for every tier; alerts on SLO burn, consumer lag and dead-letter volume.",
+      "components": ["prometheus", "grafana", "jaeger"],
+      "upstream": ["ingestion", "processing", "validation", "storage", "serving"],
+      "downstream": []
+    }
+  ],
+  "links": [
+    {"id": "L01", "from": "edge-vehicle", "to": "ingestion", "transport": "MQTT 5.0 over TLS 1.3 (mTLS)", "endpoint": "mqtt.avcs.example.com:8883",
+     "topics": ["avcs/vehicle/{vehicle_id}/sensor/{sensor_type}", "avcs/vehicle/{vehicle_id}/telemetry"], "qos": 1, "rate": "~10,000 msg/s fleet-wide"},
+    {"id": "L02", "from": "edge-vehicle", "to": "ingestion", "transport": "HTTPS over TLS 1.3", "endpoint": "ingest.avcs.example.com:443",
+     "path": "POST /v1/batch (up to 500 envelopes)", "purpose": "bulk catch-up when MQTT is unavailable", "rate": "bursty, < 1,000 msg/s typical"},
+    {"id": "L03", "from": "ingestion", "to": "ingestion", "transport": "MQTT 5.0 internal subscribe", "endpoint": "mqtt.avcs.internal:8883",
+     "note": "ingestion-service subscribes to the vehicle topics on the broker over mTLS"},
+    {"id": "L04", "from": "ingestion", "to": "ingestion", "transport": "Kafka wire protocol over SASL_SSL", "endpoint": "kafka.avcs.internal:9092",
+     "topics": ["avcs.raw.camera", "avcs.raw.lidar", "avcs.raw.radar", "avcs.raw.gps", "avcs.telemetry"], "rate": "~10,000 msg/s"},
+    {"id": "L05", "from": "ingestion", "to": "processing", "transport": "Kafka consume (group avcs-processing)", "endpoint": "kafka.avcs.internal:9092",
+     "topics": ["avcs.raw.*"], "rate": "~10,000 msg/s; consumer lag drives HPA"},
+    {"id": "L06", "from": "processing", "to": "processing", "transport": "Kafka produce", "endpoint": "kafka.avcs.internal:9092",
+     "topics": ["avcs.processed.fusion", "avcs.processed.vehicle_state"], "rate": "~60,000 msg/s (1,000 vehicles x 50 Hz vehicle_state + 10 Hz fusion frames)"},
+    {"id": "L07", "from": "processing", "to": "validation", "transport": "Kafka consume", "endpoint": "kafka.avcs.internal:9092",
+     "topics": ["avcs.processed.*"], "rate": "~60,000 msg/s"},
+    {"id": "L08", "from": "validation", "to": "validation", "transport": "Kafka produce (rejects and warnings)", "endpoint": "kafka.avcs.internal:9092",
+     "topics": ["avcs.deadletter", "avcs.alerts"], "rate": "< 0.5% of stream under normal operation"},
+    {"id": "L09", "from": "validation", "to": "storage", "transport": "gRPC over internal TLS", "endpoint": "storage.avcs.internal:8050",
+     "note": "validated records handed to the storage-adapter"},
+    {"id": "L10", "from": "storage", "to": "storage", "transport": "S3 API over TLS", "endpoint": "s3.avcs.internal:9000",
+     "buckets": ["avcs-raw", "avcs-processed", "avcs-fusion", "avcs-telemetry", "avcs-predictions"], "rate": "~14 TB/day"},
+    {"id": "L11", "from": "storage", "to": "storage", "transport": "PostgreSQL / Redis over TLS", "endpoints": ["postgres.avcs.internal:5432", "redis.avcs.internal:6379"],
+     "note": "hypertable writes (downsampled 1 Hz vehicle_state) and hot-cache refresh"},
+    {"id": "L12", "from": "storage", "to": "serving", "transport": "PostgreSQL / S3 reads", "endpoints": ["postgres.avcs.internal:5432", "s3.avcs.internal:9000"],
+     "note": "prediction-service reads fused windows and models from avcs-models; api-gateway queries the hypertables"},
+    {"id": "L13", "from": "serving", "to": "operations", "transport": "Prometheus scrape + OTLP traces", "endpoints": ["prometheus.avcs.internal:9090", "jaeger.avcs.internal:16686"],
+     "note": "all tiers export /metrics and spans; dashboards at grafana.avcs.internal:3000"}
+  ]
+}
