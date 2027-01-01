@@ -1,0 +1,98 @@
+# ============================================================================
+# AVCS Cloud — VPC, subnet, routing, DNS and TLS policy.
+# System avcs-cloud 1.0.0 (production). CIDR plan: VPC 10.0.0.0/16; public
+# 10.0.0.0/24 (NLB + NAT); private 10.0.64.0/18 (EKS nodes, split into one /20
+# per AZ); data 10.0.128.0/18 (stateful tier, one /20 per AZ). Internal DNS
+# zone avcs.internal; public zone avcs.example.com.
+# ============================================================================
+
+network:
+  system:
+    name: avcs-cloud
+    version: 1.0.0
+    environment: production
+
+  vpc:
+    name: avcs-prod-vpc
+    cidr: 10.0.0.0/16
+    region: us-east-1
+    enable_dns_support: true
+    enable_dns_hostnames: true
+    flow_logs: {destination: avcs-vpc-flowlogs bucket, retention_days: 90}
+
+  subnets:
+    - {name: public-use1-az1, cidr: 10.0.0.0/24, az: use1-az1, tier: public, route_table: public-rt, purpose: "public NLB + NAT gateway"}
+    - {name: private-use1-az1, cidr: 10.0.64.0/20, az: use1-az1, tier: private, route_table: private-rt, purpose: "EKS worker nodes"}
+    - {name: private-use1-az2, cidr: 10.0.80.0/20, az: use1-az2, tier: private, route_table: private-rt, purpose: "EKS worker nodes"}
+    - {name: private-use1-az3, cidr: 10.0.96.0/20, az: use1-az3, tier: private, route_table: private-rt, purpose: "EKS worker nodes"}
+    - {name: data-use1-az1, cidr: 10.0.128.0/20, az: use1-az1, tier: data, route_table: data-rt, purpose: "kafka, mqtt, postgres, redis, object storage"}
+    - {name: data-use1-az2, cidr: 10.0.144.0/20, az: use1-az2, tier: data, route_table: data-rt, purpose: "stateful replicas"}
+    - {name: data-use1-az3, cidr: 10.0.160.0/20, az: use1-az3, tier: data, route_table: data-rt, purpose: "stateful replicas"}
+  reserved_cidrs: ["10.0.112.0/20", "10.0.176.0/20"]   # expansion inside private/data supernets
+
+  route_tables:
+    public-rt:
+      - {destination: 10.0.0.0/16, target: local}
+      - {destination: 0.0.0.0/0, target: igw-avcs}
+    private-rt:
+      - {destination: 10.0.0.0/16, target: local}
+      - {destination: 0.0.0.0/0, target: nat-avcs}
+    data-rt:
+      - {destination: 10.0.0.0/16, target: local}
+      - {destination: "com.amazonaws.us-east-1.s3", target: vpce-s3-gateway}   # S3 access via gateway endpoint
+      - {destination: 0.0.0.0/0, target: nat-avcs, note: "patch egress only, locked by security groups"}
+
+  gateways:
+    internet_gateway: {name: igw-avcs}
+    nat_gateway: {name: nat-avcs, subnet: public-use1-az1, private_ip: 10.0.0.20, bandwidth: "5 Gbps per flow / 45 Gbps aggregate"}
+
+  dns:
+    private_zone: avcs.internal
+    public_zone: avcs.example.com
+    private_records:
+      api.avcs.internal: 10.0.64.5              # internal NLB ilb-api
+      ingest.avcs.internal: ingestion-service ClusterIP
+      process.avcs.internal: processing-service ClusterIP
+      validate.avcs.internal: validation-service ClusterIP
+      predict.avcs.internal: prediction-service ClusterIP
+      storage.avcs.internal: storage-adapter ClusterIP
+      auth.avcs.internal: auth-service ClusterIP
+      mqtt.avcs.internal: EMQX node A records (3)
+      kafka.avcs.internal: broker A records (3)
+      postgres.avcs.internal: primary A record
+      redis.avcs.internal: primary A record
+      s3.avcs.internal: 10.0.128.5              # internal NLB ilb-object
+      prometheus.avcs.internal: ClusterIP
+      grafana.avcs.internal: ClusterIP
+      jaeger.avcs.internal: ClusterIP
+    public_records:
+      api.avcs.example.com: A -> nlb-public static EIPs
+      mqtt.avcs.example.com: A -> nlb-public static EIPs
+      ingest.avcs.example.com: A -> nlb-public static EIPs
+      auth.avcs.example.com: CNAME -> api.avcs.example.com (JWT issuer identifier)
+
+  tls:
+    minimum_version: "1.2"
+    preferred_version: "1.3"
+    cipher_suites:
+      - TLS_AES_256_GCM_SHA384
+      - TLS_AES_128_GCM_SHA256
+      - TLS_CHACHA20_POLY1305_SHA256
+      - ECDHE-RSA-AES256-GCM-SHA384
+      - ECDHE-RSA-AES128-GCM-SHA256
+    certificates:
+      public: {type: ACM, domain: "*.avcs.example.com", validation: DNS, renewal: automatic}
+      internal: {issuer: cert-manager + Avcs Internal CA, validity_days: 90, rotation: automatic}
+      vehicle_mtls: {client_ca: AVCS Vehicle CA, root_validity_years: 10, leaf_rotation_days: 365}
+    hsts: {enabled: true, max_age_seconds: 31536000, include_subdomains: true}
+
+  mtu:
+    vpc_internal: 9001          # jumbo frames between subnets and data tier
+    internet_facing: 1500        # vehicle connections use path-MTU discovery
+
+  bandwidth:
+    fleet_ingress_average: "~1.25 Gbps (10,000 msg/s x ~15.5 KB average envelope)"
+    fleet_ingress_peak: "~1.9 Gbps (15,000 msg/s commute peaks)"
+    per_vehicle_uplink: "~1.3 Mbps average over LTE/5G"
+    api_egress: "< 100 Mbps p95"
+    note: NLB and EMQX nodes are provisioned for 2x the average with 3x burst headroom

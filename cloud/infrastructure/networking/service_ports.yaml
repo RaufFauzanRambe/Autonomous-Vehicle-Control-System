@@ -1,0 +1,44 @@
+# ============================================================================
+# AVCS Cloud — consolidated service port table.
+# System avcs-cloud 1.0.0 (production). This is the single source of truth for
+# ports; cloud_config.yaml, endpoint_config.json and the per-service specs all
+# agree with it. Exposure: "external" = reachable from the internet via the
+# public NLB; "internal" = VPC/mesh only.
+# ============================================================================
+
+ports:
+  # --- AVCS services (EKS workloads) ---------------------------------------
+  - {service: api-gateway,         host: api.avcs.internal,      port: 8000, protocol: "HTTP (REST)", exposure: "external via 443 / internal", purpose: "fleet, sensor, telemetry, prediction APIs"}
+  - {service: ingestion-service,  host: ingest.avcs.internal,   port: 8010, protocol: "HTTP + gRPC", exposure: "external via 443 (bulk) / internal", purpose: "envelope verification and Kafka produce"}
+  - {service: processing-service, host: process.avcs.internal,  port: 8020, protocol: "HTTP + gRPC", exposure: internal, purpose: "cleaning, alignment, fusion pipeline"}
+  - {service: validation-service, host: validate.avcs.internal, port: 8030, protocol: "HTTP + gRPC", exposure: internal, purpose: "schema and quality gates"}
+  - {service: prediction-service, host: predict.avcs.internal,  port: 8040, protocol: "gRPC (HTTP/2)", exposure: internal, purpose: "GPU trajectory inference"}
+  - {service: storage-adapter,    host: storage.avcs.internal,  port: 8050, protocol: "gRPC (HTTP/2)", exposure: internal, purpose: "bucket, hypertable and cache writes"}
+  - {service: auth-service,       host: auth.avcs.internal,     port: 8060, protocol: "HTTP (REST)", exposure: internal, purpose: "JWT issuance and verification"}
+
+  # --- Messaging / streaming -------------------------------------------------
+  - {service: mqtt-broker,        host: mqtt.avcs.example.com,  port: 8883, protocol: "MQTT 5.0 over TLS (mTLS)", exposure: external, purpose: "vehicle sensor/telemetry uplink, QoS 1"}
+  - {service: mqtt-broker,        host: mqtt.avcs.internal,     port: 8883, protocol: "MQTT 5.0 over TLS", exposure: internal, purpose: "TLS listener for ingestion-service"}
+  - {service: mqtt-broker,        host: mqtt.avcs.internal,     port: 1883, protocol: "MQTT 5.0 plaintext", exposure: internal, purpose: "VPC-only plaintext listener"}
+  - {service: kafka-cluster,      host: kafka.avcs.internal,     port: 9092, protocol: "Kafka wire (SASL_SSL)", exposure: internal, purpose: "client bootstrap (producers/consumers)"}
+  - {service: kafka-cluster,      host: kafka.avcs.internal,     port: 9093, protocol: "Kafka wire (SSL, mTLS)", exposure: internal, purpose: "inter-broker replication and admin tooling"}
+
+  # --- Data stores -------------------------------------------------------------
+  - {service: postgres-timescaledb, host: postgres.avcs.internal, port: 5432, protocol: "PostgreSQL 15 + TimescaleDB", exposure: internal, purpose: "hypertables and entity tables"}
+  - {service: redis,              host: redis.avcs.internal,     port: 6379, protocol: "RESP3 (Redis 7)", exposure: internal, purpose: "hot cache, dedup state, rate limits"}
+  - {service: object-storage,     host: s3.avcs.internal,        port: 9000, protocol: "S3 API (SigV4)", exposure: internal, purpose: "the 7 avcs-* buckets"}
+  - {service: object-storage,     host: s3.avcs.internal,        port: 9001, protocol: "HTTPS console", exposure: internal, purpose: "object storage admin console"}
+
+  # --- Observability -----------------------------------------------------------
+  - {service: prometheus,         host: prometheus.avcs.internal, port: 9090, protocol: "HTTP (PromQL)", exposure: internal, purpose: "metrics collection and alerting"}
+  - {service: grafana,            host: grafana.avcs.internal,    port: 3000, protocol: "HTTP (dashboards)", exposure: internal, purpose: "operational dashboards"}
+  - {service: jaeger,             host: jaeger.avcs.internal,     port: 16686, protocol: "HTTP/OTLP", exposure: internal, purpose: "distributed tracing UI and receiver"}
+
+  # --- Public edge ---------------------------------------------------------------
+  - {service: nlb-public,         host: api/ingest/mqtt.avcs.example.com, port: 443, protocol: "TCP passthrough (TLS)", exposure: external, purpose: "HTTPS entry: api and ingest hosts"}
+  - {service: nlb-public,         host: mqtt.avcs.example.com,            port: 8883, protocol: "TCP passthrough (TLS)", exposure: external, purpose: "MQTT TLS entry (same as mqtt-broker row)"}
+
+notes:
+  - WebSocket live telemetry rides on the public 443 listener (wss://api.avcs.example.com/ws/telemetry).
+  - 9001 console is reachable only from the admin subnet (10.0.0.0/24); see architecture/network_topology.json security groups.
+  - NodePort 31234 (ingress-nginx) is the only other port opened on worker nodes and is not part of the application surface.
