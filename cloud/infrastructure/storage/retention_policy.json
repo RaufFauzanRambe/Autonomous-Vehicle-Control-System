@@ -1,0 +1,46 @@
+{
+  "system": {"name": "AVCS Cloud", "version": "1.0.0", "environment": "production"},
+  "policy": {
+    "default_deletion_mechanism": "object lifecycle expiration (rules in storage_lifecycle.yaml)",
+    "delete_markers": "not retained for non-versioned buckets; permanent delete",
+    "legal_hold_overrides": "an active legal hold suspends lifecycle expiration for the held prefix and moves the object to avcs-archive",
+    "evidentiary_integrity": "the sha256 payload checksum from the wire envelope is preserved as object metadata for every retained object"
+  },
+  "buckets": [
+    {"bucket": "avcs-raw", "retention_days": 30,
+     "deletion": "lifecycle expiration deletes objects 30 days after creation",
+     "rationale": "raw payloads are large (~13.4 TB/day) and only needed for replay and model training within one month; validated derivatives carry the long-term signal"},
+    {"bucket": "avcs-processed", "retention_days": 365,
+     "deletion": "lifecycle expiration after 365 days",
+     "rationale": "one full year of cleaned sensor records supports seasonal analysis and model retraining; replicated to eu-west-1 first"},
+    {"bucket": "avcs-fusion", "retention_days": 365,
+     "deletion": "lifecycle expiration after 365 days",
+     "rationale": "fused state is the primary dataset for trajectory research; kept for one year"},
+    {"bucket": "avcs-telemetry", "retention_days": 90,
+     "deletion": "lifecycle expiration after 90 days (versioned: noncurrent versions expire after 30 days)",
+     "rationale": "operations dashboards query telemetry for the last quarter only; vehicle health history lives in TimescaleDB aggregates"},
+    {"bucket": "avcs-predictions", "retention_days": 30,
+     "deletion": "lifecycle expiration after 30 days",
+     "rationale": "predictions are reproducible from fusion + model version; only recent output is queried"},
+    {"bucket": "avcs-models", "retention_days": null,
+     "deletion": "none for current versions (indefinite); noncurrent versions expire after 365 days",
+     "rationale": "every production prediction must remain attributable to its exact model artifact for the regulatory record; superseded versions kept one year"},
+    {"bucket": "avcs-archive", "retention_days": 2555,
+     "deletion": "lifecycle expiration after 2555 days (7 years)",
+     "rationale": "AV safety regulations require incident-relevant records to be retained for seven years"}
+  ],
+  "compliance": [
+    {"topic": "incident data", "rule": "any record flagged by an avcs.alerts incident correlation id is copied to avcs-archive and held 2555 days; the copy is exempt from source-bucket expiration"},
+    {"topic": "erasure requests", "rule": "GDPR/CCPA erasure for a vehicle's telemetry is honored within 30 days unless a legal hold exists; implemented as a per-vehicle blocklist applied before lifecycle expiry"},
+    {"topic": "deletion audit", "rule": "every lifecycle deletion is logged to avcs-archive/compliance/deletion-log/ (bucket, key, deletion date, rule id) with 2555-day retention"},
+    {"topic": "kafka retention", "rule": "streaming retention is separate: avcs.deadletter 7 days, avcs.alerts 30 days, avcs.raw.*/avcs.processed.* 24 h for replay"},
+    {"topic": "timescaledb", "rule": "hypertable chunks are dropped after 400 days (aligned with the 365-day bucket retention plus a safety margin); alert history kept indefinitely"}
+  ],
+  "review": {
+    "cadence": "annual",
+    "owner": "AVCS Platform Team — Cloud Infrastructure & Data",
+    "last_reviewed": "2026-12-31",
+    "next_review": "2027-12-31",
+    "change_control": "retention changes require a sign-off from the safety compliance officer and a 30-day notice period"
+  }
+}

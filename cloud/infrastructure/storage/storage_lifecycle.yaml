@@ -1,0 +1,74 @@
+# ============================================================================
+# AVCS Cloud — object storage lifecycle rules per bucket.
+# System avcs-cloud 1.0.0 (production). Expiration days match
+# retention_policy.json exactly. Transitions move objects down the storage-class
+# ladder (STANDARD -> STANDARD_IA -> GLACIER) as access frequency decays. Rules
+# evaluate daily at 02:00 UTC.
+# ============================================================================
+
+lifecycle:
+  system:
+    name: avcs-cloud
+    version: 1.0.0
+    environment: production
+
+  defaults:
+    abort_incomplete_multipart_upload_days: 7
+    delete_marker_cleanup: true
+    noncurrent_version_expiration_days: 365   # applies to versioned buckets only
+    rule_status: enabled
+
+  buckets:
+    avcs-raw:
+      rules:
+        - {id: raw-transition-ia, transition: {storage_class: STANDARD_IA, days: 7}}
+        - {id: raw-expire, expiration_days: 30}
+      note: raw is hot for one week of replay/training pulls, then expires; no GLACIER step for 30-day data
+
+    avcs-processed:
+      rules:
+        - {id: processed-transition-ia, transition: {storage_class: STANDARD_IA, days: 30}}
+        - {id: processed-transition-glacier, transition: {storage_class: GLACIER, days: 90}}
+        - {id: processed-expire, expiration_days: 365}
+      note: replicated copy in eu-west-1 follows the same rules
+
+    avcs-fusion:
+      rules:
+        - {id: fusion-transition-ia, transition: {storage_class: STANDARD_IA, days: 30}}
+        - {id: fusion-transition-glacier, transition: {storage_class: GLACIER, days: 180}}
+        - {id: fusion-expire, expiration_days: 365}
+
+    avcs-telemetry:
+      rules:
+        - {id: telemetry-transition-ia, transition: {storage_class: STANDARD_IA, days: 15}}
+        - {id: telemetry-transition-glacier, transition: {storage_class: GLACIER, days: 60}}
+        - {id: telemetry-expire, expiration_days: 90}
+        - {id: telemetry-noncurrent-expire, noncurrent_version_expiration_days: 30}
+      note: versioned bucket — noncurrent versions cleaned faster than current objects
+
+    avcs-predictions:
+      rules:
+        - {id: predictions-transition-ia, transition: {storage_class: STANDARD_IA, days: 10}}
+        - {id: predictions-expire, expiration_days: 30}
+
+    avcs-models:
+      rules:
+        - {id: models-noncurrent-expire, noncurrent_version_expiration_days: 365}
+        - {id: models-abort-multipart, abort_incomplete_multipart_days: 7}
+      note: current versions never transition or expire (SSE-KMS, indefinite); only superseded versions are cleaned
+
+    avcs-archive:
+      rules:
+        - {id: archive-transition-glacier, transition: {storage_class: GLACIER, days: 0}}
+        - {id: archive-transition-deep, transition: {storage_class: DEEP_ARCHIVE, days: 90}}
+        - {id: archive-expire, expiration_days: 2555}
+      note: objects are written to the archive bucket and immediately moved to GLACIER; DEEP_ARCHIVE after 90 days; expires at 7 years
+
+  multipart:
+    threshold: 8 MiB
+    part_size: 8 MiB
+    abort_incomplete_after_days: 7
+
+  consistency:
+    - Expiration days equal retention_policy.json retention_days for every bucket.
+    - Legal holds suspend expiration for the held prefix (see retention_policy.json policy.legal_hold_overrides).

@@ -1,0 +1,100 @@
+{
+  "system": {"name": "AVCS Cloud", "version": "1.0.0", "environment": "production"},
+  "notes": "All keys are date-partitioned by UTC day for lifecycle expiry and prefix fan-out; {vehicle_id} matches veh-#### (e.g. veh-a1b2); {message_id} is the wire envelope id.",
+  "buckets": [
+    {
+      "bucket": "avcs-raw",
+      "purpose": "immutable raw sensor envelopes exactly as received from vehicles",
+      "prefix_layout": "raw/{vehicle_id}/{sensor_type}/{yyyy-mm-dd}/{message_id}.json",
+      "example_keys": [
+        "raw/veh-a1b2/camera/2026-12-31/9f8c2d4e-7b1a-4c3e-9d2f-6a5b8c7d9e0f.json",
+        "raw/veh-a1b2/lidar/2026-12-31/5c3b8a1d-2e4f-4a6b-8c0d-1f3e5a7b9c2d.json"
+      ],
+      "object_format": "one JSON envelope per object; lidar payloads are base64-encoded protobuf point clouds",
+      "typical_object_size": "1-96 KB (blended average ~15.5 KB)",
+      "daily_volume": "~13.4 TB/day (~864M objects at 10,000 msg/s)",
+      "metadata": "x-amz-meta-avcs-checksum (sha256 of payload), x-amz-meta-avcs-vehicle-id, x-amz-meta-avcs-sensor-id"
+    },
+    {
+      "bucket": "avcs-processed",
+      "purpose": "cleaned, timestamp-aligned and coordinate-transformed sensor records (no binary payloads)",
+      "prefix_layout": "processed/{vehicle_id}/{yyyy-mm-dd}/{stream}/part-{nnnn}.parquet",
+      "example_keys": [
+        "processed/veh-a1b2/2026-12-31/vehicle_state/part-0007.parquet",
+        "processed/veh-a1b2/2026-12-31/radar/part-0012.parquet"
+      ],
+      "object_format": "Parquet (zstd level 6), hourly part files of ~128 MiB",
+      "typical_object_size": "~128 MB per part file",
+      "daily_volume": "~0.26 TB/day",
+      "metadata": "row-group stats per vehicle_id, sensor_type, timestamp_ms; replicated to eu-west-1"
+    },
+    {
+      "bucket": "avcs-fusion",
+      "purpose": "fused vehicle-state snapshots (fusion output at 0.5 Hz persisted per vehicle)",
+      "prefix_layout": "fusion/{vehicle_id}/{yyyy-mm-dd}/hour-{hh}/fusion-{nnnnnn}.parquet",
+      "example_keys": [
+        "fusion/veh-a1b2/2026-12-31/hour-13/fusion-004210.parquet"
+      ],
+      "object_format": "Parquet (zstd), fused pose, velocity, covariance and per-sensor health",
+      "typical_object_size": "2-4 KB per snapshot, ~256 MB hourly files",
+      "daily_volume": "~108 GB/day",
+      "metadata": "source message_id list kept as parquet column for traceability"
+    },
+    {
+      "bucket": "avcs-telemetry",
+      "purpose": "vehicle telemetry (battery, temps, faults, odometry summaries); versioned",
+      "prefix_layout": "telemetry/{vehicle_id}/{yyyy-mm-dd}/hour-{hh}.ndjson.zst",
+      "example_keys": [
+        "telemetry/veh-a1b2/2026-12-31/hour-13.ndjson.zst"
+      ],
+      "object_format": "newline-delimited JSON, zstd-compressed, versioning enabled",
+      "typical_object_size": "~10-20 MB per hour file",
+      "daily_volume": "~0.2 TB/day",
+      "metadata": "versioning on; delete markers audited (see retention_policy.json)"
+    },
+    {
+      "bucket": "avcs-predictions",
+      "purpose": "trajectory predictions emitted by prediction-service (one per vehicle per 10 s)",
+      "prefix_layout": "predictions/{vehicle_id}/{yyyy-mm-dd}/{message_id}.json",
+      "example_keys": [
+        "predictions/veh-a1b2/2026-12-31/d2b4f6a8-1c3e-4a5b-9d7f-0e2a4c6e8a0b.json"
+      ],
+      "object_format": "JSON: horizon_s, waypoints[], confidences[], model_version",
+      "typical_object_size": "4-8 KB",
+      "daily_volume": "~52 GB/day",
+      "metadata": "x-amz-meta-avcs-model-version for drift analysis"
+    },
+    {
+      "bucket": "avcs-models",
+      "purpose": "prediction model artifacts and metadata; versioned, indefinite retention",
+      "prefix_layout": "models/{model_name}/{version}/{artifact}",
+      "example_keys": [
+        "models/trajectory-predictor/v1.4.2/model.pt",
+        "models/trajectory-predictor/v1.4.2/metadata.json"
+      ],
+      "object_format": "PyTorch checkpoint + JSON metadata (training window, metrics, sha256)",
+      "typical_object_size": "0.5-2 GB per version",
+      "daily_volume": "n/a — ~20 GB total, new version roughly weekly",
+      "metadata": "SSE-KMS encrypted (alias/avcs-models); noncurrent versions expire after 365 days"
+    },
+    {
+      "bucket": "avcs-archive",
+      "purpose": "compliance archive: incident/legal-hold copies, deletion log, dead-letter export",
+      "prefix_layout": "archive/{source}/{yyyy}/{mm}/{original_prefix}",
+      "example_keys": [
+        "archive/avcs-telemetry/2026/12/veh-a1b2/hour-13.ndjson.zst",
+        "archive/deadletter/2026/12/31/part-00042.ndjson"
+      ],
+      "object_format": "unchanged copy of the source object, written to the coldest tier",
+      "typical_object_size": "varies with source",
+      "daily_volume": "~20 GB/day (only flagged data, not bulk expiry)",
+      "metadata": "x-amz-meta-avcs-legal-hold-id when held for an incident"
+    }
+  ],
+  "totals": {
+    "daily_volume_tb": 14.0,
+    "steady_state_all_buckets_tb": 607,
+    "capacity_usable_tb": 938,
+    "note": "steady state = all retention windows applied (raw 402 + processed 95 + fusion 39 + telemetry 18 + predictions 1.6 + archive 51 TB); see storage_lifecycle.yaml"
+  }
+}
